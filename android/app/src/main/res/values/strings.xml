@@ -1,4 +1,6 @@
 <resources>
     <string name="app_name">Tilt Arcade</string>
     <string name="asset_statements">[{ \"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://ashwani22052010-code.github.io\"} }]</string>
+    <string name="acc_desc">Glove Touch: Tilt Glove ki harkat ko screen pe touch (tap, hold, swipe, joystick) mein badalta hai, taaki glove se koi bhi game khel sako. Ye koi data padhta ya bhejta nahi.</string>
+    <string name="touch_name">Glove Touch</string>
 </resources>

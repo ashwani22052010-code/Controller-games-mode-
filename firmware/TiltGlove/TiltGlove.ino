@@ -207,7 +207,8 @@ struct Cfg { uint8_t ver, speed, smooth, dead, accel, flags, freeze, scroll, pre
 const Cfg CFG_DEF = {2, 50, 50, 20, 50, 0x28, 12, 50, 30, 1, 2, 3, 2, 4, 6, 7, 1, 9, 3};
 const uint16_t GUSE[] = {0, 0x0223, 0x0224, 0x00CD, 0x00B5, 0x00B6, 0x00E9, 0x00EA, 0x00E2, 0x0221, 0};
 uint8_t lastGest = 0, gestCount = 0;
-float lastAmag = 1;
+float lastAmag = 1, lastAcc[3] = {0, 0, 1}, calUp[3] = {0, 0, 1};
+float qM[4] = {1, 0, 0, 0}; bool mntOk = false;      // sensor -> haath ki fitting (ek baar 'Glove set', glove mein hi save)
 Cfg cfg = CFG_DEF;
 NimBLECharacteristic *cfgChr = nullptr, *liveChr = nullptr, *cmdChr = nullptr;
 #define STUDIO_SVC "7a1c0000-5a3e-4b8e-9c2d-4f1a7d9e2b00"
@@ -230,14 +231,15 @@ void ledBlinks(int n, int ms) { for (int i = 0; i < n; i++) { ledOn(true); delay
 
 void sendMouse(uint8_t btn, int8_t dx, int8_t dy, int8_t wh, int8_t pan);
 void padNeutral();
-void switchMode() {                 // turant badlo — restart nahi, Bluetooth juda rehta hai
-  MODE = MODE ? 0 : 1;
-  prefs.putUChar("mode", MODE);
+void setMode(uint8_t m) {           // 0 game, 1 mouse, 2 touch (Glove Touch app — kisi bhi game pe touch)
+  MODE = m;
+  if (m < 2) prefs.putUChar("mode", MODE);
   modeLock = true;
   if (MODE == 1) padNeutral(); else sendMouse(0, 0, 0, 0, 0);
-  Serial.println(MODE ? ">>> MOUSE mode" : ">>> GAME mode");
-  ledBlinks(MODE ? 2 : 1, MODE ? 120 : 400);
+  Serial.println(MODE == 2 ? ">>> TOUCH mode (Glove Touch app)" : MODE ? ">>> MOUSE mode" : ">>> GAME mode");
+  ledBlinks(MODE == 2 ? 3 : MODE ? 2 : 1, MODE ? 120 : 400);
 }
+void switchMode() { setMode(MODE == 0 ? 1 : 0); }   // gesture: game <-> mouse (touch se -> game)
 
 void hidBegin() {
   if (prefs.getBytes("cfg", &cfg, sizeof(cfg)) != sizeof(cfg) || cfg.ver != 2) cfg = CFG_DEF;
@@ -284,6 +286,7 @@ void hidBegin() {
   adv->start();
   cfgChr->setValue((uint8_t *)&cfg, sizeof(cfg));
   mCalOk = prefs.getBytes("mR", mR, sizeof(mR)) == sizeof(mR);
+  mntOk = prefs.getBytes("mnt", qM, sizeof(qM)) == sizeof(qM);
   if (!mCalOk) { mR[0] = 1; mR[1] = 0; mR[2] = 0; }
   Serial.println("Tilt Glove 2 ready (game + mouse ek hi device). Pehli baar: Bluetooth mein 'Tilt Glove 2' pair karo.");
 }
@@ -315,13 +318,13 @@ void sendKey(uint16_t usage) {
    LED dheema     = ab haath UPAR uthao (seedha aasman), ruko
    LED 1 sec on   = ho gaya                                              */
 int calStep = 0; unsigned long calT = 0, calStill = 0; float calQ[4];
-void mouseCalStart() { calStep = 1; calT = millis(); calStill = 0; Serial.println("Mouse set: haath screen ki taraf seedha rakho aur ruko"); }
+void mouseCalStart() { calStep = 1; calT = millis(); calStill = 0; Serial.println("Glove set: haath aage seedha, hatheli NEECHE, ruko"); }
 void mouseCalTick(unsigned long now, float rate) {
   bool still = rate < 12.0f;       // haath hawa mein thoda kaanpta hai — itna chalega
   if (calStep == 1) {
     { unsigned long ph = now % 900; ledOn(ph < 90 || (ph > 180 && ph < 270)); }   // do-do blink = 'haath aage seedha, ruko'
     if (!still) calStill = now; else if (!calStill) calStill = now;
-    else if (now - calStill > 1000) { calQ[0] = q0; calQ[1] = q1; calQ[2] = q2; calQ[3] = q3; calStep = 2; calStill = 0; Serial.println("Ab haath UPAR uthao aur ruko"); }
+    else if (now - calStill > 1000) { calQ[0] = q0; calQ[1] = q1; calQ[2] = q2; calQ[3] = q3; { float n = sqrtf(lastAcc[0] * lastAcc[0] + lastAcc[1] * lastAcc[1] + lastAcc[2] * lastAcc[2]); if (n > 0.5f) for (int k = 0; k < 3; k++) calUp[k] = lastAcc[k] / n; } calStep = 2; calStill = 0; Serial.println("Ab haath UPAR uthao aur ruko"); }
   } else if (calStep == 2) {
     ledOn((now / 400) % 2);
     // r = calQ* x q  (sensor ke frame mein A se B tak ka ghumaav)
@@ -340,6 +343,22 @@ void mouseCalTick(unsigned long now, float rate) {
         if (fabsf(aw[2]) > 0.6f) { Serial.println("Haath side mein ghuma — seedha UPAR uthana hai. Phir se: haath aage rakho"); calStep = 1; calStill = 0; return; }
         mR[0] = ax[0]; mR[1] = ax[1]; mR[2] = ax[2]; mCalOk = true;
         prefs.putBytes("mR", mR, sizeof(mR));
+        // haath ka frame: X = side (upar uthane ki axis), Z = haath ki peeth (step 1 mein upar), Y = ungliyon ki taraf
+        float X[3] = {ax[0], ax[1], ax[2]}, d = calUp[0] * X[0] + calUp[1] * X[1] + calUp[2] * X[2];
+        float Z[3] = {calUp[0] - d * X[0], calUp[1] - d * X[1], calUp[2] - d * X[2]}, zn = sqrtf(Z[0] * Z[0] + Z[1] * Z[1] + Z[2] * Z[2]);
+        if (zn > 0.3f) {
+          for (int k = 0; k < 3; k++) Z[k] /= zn;
+          float Y[3] = {Z[1] * X[2] - Z[2] * X[1], Z[2] * X[0] - Z[0] * X[2], Z[0] * X[1] - Z[1] * X[0]};
+          // rotation matrix (columns X, Y, Z) -> quaternion
+          float m00 = X[0], m11 = Y[1], m22 = Z[2], tr = m00 + m11 + m22, w, x, y, z;
+          if (tr > 0) { float S = sqrtf(tr + 1) * 2; w = 0.25f * S; x = (Y[2] - Z[1]) / S; y = (Z[0] - X[2]) / S; z = (X[1] - Y[0]) / S; }
+          else if (m00 > m11 && m00 > m22) { float S = sqrtf(1 + m00 - m11 - m22) * 2; w = (Y[2] - Z[1]) / S; x = 0.25f * S; y = (Y[0] + X[1]) / S; z = (Z[0] + X[2]) / S; }
+          else if (m11 > m22) { float S = sqrtf(1 + m11 - m00 - m22) * 2; w = (Z[0] - X[2]) / S; x = (Y[0] + X[1]) / S; y = 0.25f * S; z = (Z[1] + Y[2]) / S; }
+          else { float S = sqrtf(1 + m22 - m00 - m11) * 2; w = (X[1] - Y[0]) / S; x = (Z[0] + X[2]) / S; y = (Z[1] + Y[2]) / S; z = 0.25f * S; }
+          float n = sqrtf(w * w + x * x + y * y + z * z); qM[0] = w / n; qM[1] = x / n; qM[2] = y / n; qM[3] = z / n; mntOk = true;
+          prefs.putBytes("mnt", qM, sizeof(qM));
+          Serial.println("Glove set: haath ki fitting glove mein save — ab kisi bhi device pe pehno aur khelo");
+        }
         calStep = 0; Serial.println("Mouse set ho gaya!"); ledOn(true); delay(1000); ledOn(false);
       }
     } else calStill = 0;
@@ -400,7 +419,6 @@ void mouseLoop(unsigned long now, float dt) {
     return;
   }
   if (mBoth) { if (!fI.st && !fM.st) { mBoth = false; mScrolled = true; } return; }
-  if (calStep) { mouseCalTick(now, lastRate); return; }
 
   // ---- haath ki speed (deg/s) -> cursor ----
   float wb[3] = {gLast[0], gLast[1], gLast[2]}, ww[3]; qRot(wb, ww);
@@ -514,20 +532,24 @@ void studioTick(unsigned long now) {
     lastCmd[0] = c.data()[0]; lastCmd[1] = c.data()[1];
     switch (lastCmd[0]) {
       case 1: calibrateGyro(); break;
-      case 2: if (MODE == 1) mouseCalStart(); break;
+      case 2: mouseCalStart(); break;
+      case 8: mntOk = false; prefs.remove("mnt"); prefs.remove("mR"); mCalOk = false; mR[0] = 1; mR[1] = 0; mR[2] = 0; break;
       case 3: switchMode(); break;
       case 4: cfg = CFG_DEF; prefs.putBytes("cfg", &cfg, sizeof(cfg)); cfgChr->setValue((uint8_t *)&cfg, sizeof(cfg)); break;
       case 5: { uint8_t r[2] = {5, lastCmd[1]}; cmdChr->setValue(r, 2); cmdChr->notify(); lastCmd[0] = 5; break; }
-      case 6: if (MODE != 0) switchMode(); break;
-      case 7: if (MODE != 1) switchMode(); break;
+      case 6: if (MODE != 0) setMode(0); break;
+      case 7: if (MODE != 1) setMode(1); break;
+      case 9: if (MODE != 2) setMode(2); break;
     }
   }
-  if (now - liveT >= 40 && hidConnected()) {                 // 25 baar/sec: Studio mein live 3D haath
+  if (now - liveT >= (MODE == 2 ? 20 : 40) && hidConnected()) {   // 25 baar/sec (touch mode: 50): live haath
     liveT = now;
     uint8_t b[14]; b[0] = MODE; b[12] = lastGest; b[13] = gestCount;
     b[1] = (digitalRead(PIN_INDEX) == LOW ? 1 : 0) | (digitalRead(PIN_MIDDLE) == LOW ? 2 : 0) | (digitalRead(PIN_RING) == LOW ? 4 : 0) | (now - footAt < 500 ? 8 : 0);
-    b[2] = mCalOk ? 1 : 0; b[3] = (uint8_t)min(255.0f, lastRate / 4);
-    int16_t qq[4] = {(int16_t)(q0 * 16384), (int16_t)(q1 * 16384), (int16_t)(q2 * 16384), (int16_t)(q3 * 16384)};
+    b[2] = (mCalOk ? 1 : 0) | (mntOk ? 2 : 0); b[3] = (uint8_t)min(255.0f, lastRate / 4);
+    float hw = q0, hx = q1, hy = q2, hz = q3;
+    if (mntOk) { hw = q0 * qM[0] - q1 * qM[1] - q2 * qM[2] - q3 * qM[3]; hx = q0 * qM[1] + q1 * qM[0] + q2 * qM[3] - q3 * qM[2]; hy = q0 * qM[2] - q1 * qM[3] + q2 * qM[0] + q3 * qM[1]; hz = q0 * qM[3] + q1 * qM[2] - q2 * qM[1] + q3 * qM[0]; }
+    int16_t qq[4] = {(int16_t)(hw * 16384), (int16_t)(hx * 16384), (int16_t)(hy * 16384), (int16_t)(hz * 16384)};
     memcpy(b + 4, qq, 8); liveChr->setValue(b, 14); liveChr->notify();
   }
   // judne ke baad bhi dikhta rahe (taaki Glove Studio isse dhoondh sake)
@@ -586,7 +608,7 @@ void loop() {
 
   // pehle 2 sec filter jaldi settle ho, phir smooth
   // tez swing/punch ke time accelerometer gravity nahi dikhata -> us waqt sirf gyro (angle bigde nahi)
-  float amag = sqrt(ax * ax + ay * ay + az * az); lastAmag = amag;
+  float amag = sqrt(ax * ax + ay * ay + az * az); lastAmag = amag; lastAcc[0] = ax; lastAcc[1] = ay; lastAcc[2] = az;
   float beta = (now - bootAt < 2000) ? 0.6f : (fabsf(amag - 1.0f) > 0.35f ? 0.0f : 0.04f);
   madgwick(gx, gy, gz, ax, ay, az, dt, beta);
 
@@ -597,6 +619,7 @@ void loop() {
     if (now - stillSince > 800) { gBias[0] += gx * 0.002f; gBias[1] += gy * 0.002f; gBias[2] += gz * 0.002f; }
   } else stillSince = 0;
   gLast[0] = gx; gLast[1] = gy; gLast[2] = gz;
+  if (calStep) { mouseCalTick(now, rate); studioTick(now); delay(2); return; }     // 'Glove set' chal raha hai (dono mode mein)
 
   if (MODE == 1) {                              // ---------- MOUSE mode ----------
     static unsigned long lastBoot = 0;
@@ -639,8 +662,14 @@ void loop() {
   }
   if (now - lastSend >= 15) {                 // ~66 baar per second (Bluetooth pe kam bojh)
     lastSend = now;
-    if (hidConnected()) {
+    if (MODE == 2) { if (hidConnected()) ledOn((now % 1500) < 1300 || (now % 1500) > 1400); else ledOn((now / 500) % 2); }
+    else if (hidConnected()) {
       float w = q0, x = q1, y = q2, z = q3;
+      if (mntOk) {                                   // haath ke frame mein bhejo: game ko kuch set nahi karna padta
+        const float a0 = qM[0], a1 = qM[1], a2 = qM[2], a3 = qM[3];
+        w = q0 * a0 - q1 * a1 - q2 * a2 - q3 * a3; x = q0 * a1 + q1 * a0 + q2 * a3 - q3 * a2;
+        y = q0 * a2 - q1 * a3 + q2 * a0 + q3 * a1; z = q0 * a3 + q1 * a2 - q2 * a1 + q3 * a0;
+      }
       if (w < 0) { w = -w; x = -x; y = -y; z = -z; }   // w hamesha +, taaki 3 axis kaafi hon
       // pair ke 2 number ek hi axis pe baari-baari: pehla -1..-0.02 mein, doosra +0.02..+1 mein (0 = pair sensor nahi)
       static bool chB = false; chB = !chB; float rz = 0;

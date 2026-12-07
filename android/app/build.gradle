@@ -4,7 +4,7 @@ android {
     compileSdk 34
     defaultConfig {
         applicationId 'com.ashu.tiltarcade'
-        minSdk 21
+        minSdk 26
         targetSdk 34
         def runNo = System.getenv('GITHUB_RUN_NUMBER') ?: '1'
         versionCode = Integer.parseInt(runNo)
