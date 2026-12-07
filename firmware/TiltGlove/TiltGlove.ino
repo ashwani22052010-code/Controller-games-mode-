@@ -21,6 +21,9 @@
   Angootha se PEHLI + BEECH wali dono ungli ek saath 2 sec chhuo = mode turant badlo (restart nahi, Bluetooth juda rehta hai)
    GAME mode  : gamepad (upar wala sab)       LED: lagatar jalti
    MOUSE mode : poore phone / tablet pe cursor   LED: jalti + har 2 sec chhota blink
+   CONTROLLER : bahar ke games (Asphalt, GTA, Minecraft...) — haath jhukao = joystick, pehli = A, beech = B, teesri = X,
+                swing = C, teesri 1.5 sec = haath center.   LED: jalti + har 2 sec do chhote blink
+   Gesture se mode ka chakkar: GAME -> MOUSE -> CONTROLLER -> GAME
    Dono ek hi device "Tilt Glove 2" hai — sirf EK BAAR pair karo, phir band-chalu karne pe khud judta hai.
        haath ghumao        = cursor chalao
        angootha + pehli    = click  (pakde raho + haath ghumao = drag / kheencho)
@@ -208,7 +211,8 @@ const Cfg CFG_DEF = {2, 50, 50, 20, 50, 0x28, 12, 50, 30, 1, 2, 3, 2, 4, 6, 7, 1
 const uint16_t GUSE[] = {0, 0x0223, 0x0224, 0x00CD, 0x00B5, 0x00B6, 0x00E9, 0x00EA, 0x00E2, 0x0221, 0};
 uint8_t lastGest = 0, gestCount = 0;
 float lastAmag = 1, lastAcc[3] = {0, 0, 1}, calUp[3] = {0, 0, 1};
-float qM[4] = {1, 0, 0, 0}; bool mntOk = false;      // sensor -> haath ki fitting (ek baar 'Glove set', glove mein hi save)
+float qM[4] = {1, 0, 0, 0}; bool mntOk = false;
+float ctlQ0[4] = {1, 0, 0, 0}; bool ctlZero = true;      // CONTROLLER mode: haath ka 'seedha' pose      // sensor -> haath ki fitting (ek baar 'Glove set', glove mein hi save)
 Cfg cfg = CFG_DEF;
 NimBLECharacteristic *cfgChr = nullptr, *liveChr = nullptr, *cmdChr = nullptr;
 #define STUDIO_SVC "7a1c0000-5a3e-4b8e-9c2d-4f1a7d9e2b00"
@@ -231,15 +235,15 @@ void ledBlinks(int n, int ms) { for (int i = 0; i < n; i++) { ledOn(true); delay
 
 void sendMouse(uint8_t btn, int8_t dx, int8_t dy, int8_t wh, int8_t pan);
 void padNeutral();
-void setMode(uint8_t m) {           // 0 game, 1 mouse, 2 touch (Glove Touch app — kisi bhi game pe touch)
-  MODE = m;
-  if (m < 2) prefs.putUChar("mode", MODE);
+void setMode(uint8_t m) {           // 0 game, 1 mouse, 2 touch (Glove Touch app), 3 controller (bahar ke games: joystick + A/B/X)
+  MODE = m; ctlZero = true;
+  if (m != 2) prefs.putUChar("mode", MODE);
   modeLock = true;
   if (MODE == 1) padNeutral(); else sendMouse(0, 0, 0, 0, 0);
-  Serial.println(MODE == 2 ? ">>> TOUCH mode (Glove Touch app)" : MODE ? ">>> MOUSE mode" : ">>> GAME mode");
-  ledBlinks(MODE == 2 ? 3 : MODE ? 2 : 1, MODE ? 120 : 400);
+  Serial.println(MODE == 3 ? ">>> CONTROLLER mode (Asphalt, GTA... jaise games)" : MODE == 2 ? ">>> TOUCH mode (Glove Touch app)" : MODE ? ">>> MOUSE mode" : ">>> GAME mode");
+  ledBlinks(MODE == 3 ? 4 : MODE == 2 ? 3 : MODE ? 2 : 1, MODE ? 120 : 400);
 }
-void switchMode() { setMode(MODE == 0 ? 1 : 0); }   // gesture: game <-> mouse (touch se -> game)
+void switchMode() { setMode(MODE == 0 ? 1 : MODE == 1 ? 3 : 0); }   // gesture: game -> mouse -> controller -> game (touch se -> game)
 
 void hidBegin() {
   if (prefs.getBytes("cfg", &cfg, sizeof(cfg)) != sizeof(cfg) || cfg.ver != 2) cfg = CFG_DEF;
@@ -540,6 +544,8 @@ void studioTick(unsigned long now) {
       case 6: if (MODE != 0) setMode(0); break;
       case 7: if (MODE != 1) setMode(1); break;
       case 9: if (MODE != 2) setMode(2); break;
+      case 10: if (MODE != 3) setMode(3); break;
+      case 11: ctlZero = true; break;
     }
   }
   if (now - liveT >= (MODE == 2 ? 20 : 40) && hidConnected()) {   // 25 baar/sec (touch mode: 50): live haath
@@ -563,8 +569,8 @@ void setup() {
   pinMode(PIN_BOOT, INPUT_PULLUP);
   delay(1200);                                  // Serial Monitor ko judne ka time
   prefs.begin("glove", false);
-  MODE = prefs.getUChar("mode", 0) == 1 ? 1 : 0;
-  Serial.println(MODE ? "MODE: MOUSE" : "MODE: GAME");
+  MODE = prefs.getUChar("mode", 0); if (MODE != 1 && MODE != 3) MODE = 0;
+  Serial.println(MODE == 3 ? "MODE: CONTROLLER" : MODE ? "MODE: MOUSE" : "MODE: GAME");
   mpuOk = findMpu();
   Serial.print("Board chalu hua. Wajah: "); Serial.println(resetWhy());
   Serial.println(mpuOk ? "Sensor mil gaya" : "Sensor NAHI mila - wiring check karo");
@@ -669,6 +675,27 @@ void loop() {
         const float a0 = qM[0], a1 = qM[1], a2 = qM[2], a3 = qM[3];
         w = q0 * a0 - q1 * a1 - q2 * a2 - q3 * a3; x = q0 * a1 + q1 * a0 + q2 * a3 - q3 * a2;
         y = q0 * a2 - q1 * a3 + q2 * a0 + q3 * a1; z = q0 * a3 + q1 * a2 - q2 * a1 + q3 * a0;
+      }
+      if (MODE == 3) {                               // ---- CONTROLLER: haath ka jhukav = left joystick, ungliyan = A / B / X ----
+        static unsigned long ringT = 0;
+        if (digitalRead(PIN_RING) == LOW) { if (!ringT) ringT = now; else if (now - ringT > 1500) { ctlZero = true; ringT = now + 100000UL; } } else ringT = 0;   // teesri 1.5 sec = center
+        if (ctlZero) { ctlQ0[0] = w; ctlQ0[1] = x; ctlQ0[2] = y; ctlQ0[3] = z; ctlZero = false; }
+        // d = q0* x q  (haath ke apne frame mein ghumaav)
+        float a0 = ctlQ0[0], a1 = -ctlQ0[1], a2 = -ctlQ0[2], a3 = -ctlQ0[3];
+        float dw = a0 * w - a1 * x - a2 * y - a3 * z, dx = a0 * x + a1 * w + a2 * z - a3 * y, dy = a0 * y - a1 * z + a2 * w + a3 * x, dz = a0 * z + a1 * y - a2 * x + a3 * w;
+        float fz = 2 * (dy * dz + dw * dx);           // ungliyon (Y) ka upar wala hissa
+        float sz = 2 * (dx * dz - dw * dy);           // side (X) ka upar wala hissa
+        float pitch = asinf(constrain(fz, -1.0f, 1.0f)), roll = -asinf(constrain(sz, -1.0f, 1.0f));
+        auto stick = [](float a) { const float dz = 0.07f, full = 0.6f; float m = fabsf(a); if (m < dz) return 0.0f; float t = constrain((m - dz) / (full - dz), 0.0f, 1.0f); return a < 0 ? -t : t; };
+        float sx = stick(roll), sy = stick(pitch);   // haath aage jhukao (pitch -) = joystick aage (Y kam = upar)
+        uint8_t b = 0;
+        if (digitalRead(PIN_INDEX) == LOW) b |= 1;     // A
+        if (digitalRead(PIN_MIDDLE) == LOW) b |= 2;    // B
+        if (now < swingUntil) b |= 4;                  // C (swing)
+        if (digitalRead(PIN_RING) == LOW && ringT && now - ringT < 1500) b |= 8;   // X
+        padSend(b, (int16_t)(16383 + sx * 16383), (int16_t)(16383 + sy * 16383), 16383, 16383);
+        ledOn((now % 2000) > 120 && ((now % 2000) < 240 || (now % 2000) > 360));
+        return;
       }
       if (w < 0) { w = -w; x = -x; y = -y; z = -z; }   // w hamesha +, taaki 3 axis kaafi hon
       // pair ke 2 number ek hi axis pe baari-baari: pehla -1..-0.02 mein, doosra +0.02..+1 mein (0 = pair sensor nahi)

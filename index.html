@@ -302,7 +302,7 @@ input[type=range]{padding:0;border:0;background:none;min-height:36px}
         <div class="stFing"><span id="stF0">Pehli</span><span id="stF1">Beech</span><span id="stF2">Teesri</span><span id="stF3">Pair</span></div>
         <div class="mute" id="stInfo">—</div>
         <div class="row stBtns">
-          <button id="stModeG">Game mode</button><button id="stModeM">Mouse mode</button>
+          <button id="stModeG">Game mode</button><button id="stModeM">Mouse mode</button><button id="stModeC">Controller mode</button>
           <button id="stGyro">Gyro calibrate</button><button id="stMcal">Glove set (ek baar)</button>
           <button id="stPing">Latency test</button><button id="stReset">Default settings</button>
         </div>
@@ -1468,8 +1468,8 @@ if (params.has('debug')) window.__ta = {
     x.fillStyle = '#ffffff99'; x.font = '12px Inter'; x.fillText('Laal kinara = taaron ki taraf', 8, H - 8);
     if (live) {
       ['stF0', 'stF1', 'stF2', 'stF3'].forEach((id, i) => el(id).classList.toggle('on', !!(live.f & (1 << i))));
-      el('stInfo').textContent = `${live.mode === 2 ? 'TOUCH mode (Glove Touch app)' : live.mode ? 'MOUSE mode' : 'GAME mode'} · haath ki speed ${live.rate}°/s · ${live.cal & 2 ? 'Glove set hai ✓ (pehno aur khelo)' : 'Glove set nahi (ek baar kar lo)'}`;
-      el('stModeG').classList.toggle('on', live.mode === 0); el('stModeM').classList.toggle('on', live.mode === 1);
+      el('stInfo').textContent = `${live.mode === 3 ? 'CONTROLLER mode (bahar ke games)' : live.mode === 2 ? 'TOUCH mode (Glove Touch app)' : live.mode ? 'MOUSE mode' : 'GAME mode'} · haath ki speed ${live.rate}°/s · ${live.cal & 2 ? 'Glove set hai ✓ (pehno aur khelo)' : 'Glove set nahi (ek baar kar lo)'}`;
+      el('stModeG').classList.toggle('on', live.mode === 0); el('stModeM').classList.toggle('on', live.mode === 1); el('stModeC').classList.toggle('on', live.mode === 3);
     }
   }
   function open() { el('studio').hidden = false; show(); draw(); }
@@ -1482,6 +1482,7 @@ if (params.has('debug')) window.__ta = {
     el('stClose').onclick = () => { el('studio').hidden = true; };
     el('stConn').onclick = connect;
     el('stModeG').onclick = () => cmd(6); el('stModeM').onclick = () => cmd(7);
+    el('stModeC').onclick = () => { cmd(10); stat('Controller mode: haath aaram se seedha rakho (wahi center). Ab Asphalt / GTA jaisa game kholo — haath jhukao = joystick, pehli = A, beech = B, teesri = X'); };
     el('stGyro').onclick = () => { cmd(1); stat('Glove ko 2 sec bilkul shaant rakho…'); };
     el('stMcal').onclick = () => { cmd(2); stat('1) LED do-do blink: haath AAGE seedha, hatheli NEECHE, ruko · 2) dheere blink: haath seedha UPAR uthao, ruko · LED 1 sec jale = ho gaya'); };
     el('stPing').onclick = pingTest;
