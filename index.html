@@ -968,8 +968,9 @@ let pendingStart = false;
 $('#startBtn').onclick = async () => {
   audioInit(); try { await document.documentElement.requestFullscreen?.(); } catch (e) {}
   if (selGame === 'vr') await askOrientation();
+  // haath ki disha ek baar seekhni zaroori (5 sec) — bina iske steering ulta-pulta lagta hai
   const gl = players.find(q => q.glove2 && q.gq);
-  // Glove 2 ka "haath set" kabhi nahi hua to steering ulta-pulta hota hai -> pehle 5 sec ka set, phir game khud shuru
+  if (gl && !gMount && (selGame === 'race' || selGame === 'flight')) { footStep = -1; gloveCalStart(gl, true); pendingStart = true; setStatus('Ek baar haath set karo (glove box dekho: haath aage → phir upar) — phir game khud shuru hoga'); SFX.click(); return; }
   startGame();
 };
 $('#exit').onclick = toLobby;
@@ -1027,7 +1028,8 @@ function footCalTick(pl) {
   } else footAcc.hold = 0;
   return '3/3 · Seedhe aao, phir RIGHT side (daayein) kadam lo — wazan right pe daal ke ruko';
 }
-let gEul, gD, gTmp, gT2, gMount = LS.get('gloveMount', null);
+// v3: glove v6+ ka data frame alag hai, isliye purani 'haath set' setting nahi chalegi (wahi galat disha ki wajah thi)
+let gEul, gD, gTmp, gT2, gMount = LS.get('gloveMount3', null);
 function gInit() { if (!gEul) { gEul = new THREE.Euler(); gD = new THREE.Quaternion(); gTmp = new THREE.Quaternion(); gT2 = new THREE.Quaternion(); } }
 /* Sensor ka "aage" kidhar hai ye pata nahi hota (bina compass ke). Isliye ek baar seekhte hain:
    haath aage (pose A) -> haath upar (pose B). Us ghumaav ki axis = game ka X axis. Isse sensor ki fitting (mount) mil jaati hai,
@@ -1053,7 +1055,7 @@ function gloveRecenter(p, qa) {
 }
 /* calibration helper (lobby + VR start): step 1 = haath aage seedha, step 2 (pehli baar) = haath upar */
 const GCAL = { p: null, step: 0, t: 0, t2: 0, qa: null, full: false, msg: '', sub: '', done: 0, err: '' };
-function gloveCalStart(p, full) { gInit(); Object.assign(GCAL, { p, step: 1, t: performance.now(), t2: 0, qa: null, full: !!full, done: 0, err: '' }); }
+function gloveCalStart(p, full) { gInit(); Object.assign(GCAL, { p, step: 1, t: performance.now(), t2: 0, qa: null, full: !!full || !gMount, done: 0, err: '' }); }
 function gloveCalTick() {
   const p = GCAL.p; if (!GCAL.step || !p) return null;
   if (!p.gq) { GCAL.msg = 'Glove ka data nahi aa raha'; GCAL.sub = 'Glove 2 Bluetooth se juda hai?'; return GCAL; }
@@ -1075,7 +1077,7 @@ function gloveCalTick() {
         const ax = R.x / sn, ay = R.y / sn, az = R.z / sn;
         if (Math.abs(ay) > 0.6) { GCAL.err = 'Haath side mein mat ghumao, seedha UPAR uthao'; GCAL.t2 = 0; GCAL.step = 1; GCAL.t = now; return GCAL; }
         const psi = -Math.atan2(-az, ax), Y = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), psi);
-        gMount = Y.multiply(GCAL.qa).toArray(); LS.set('gloveMount', gMount);
+        gMount = Y.multiply(GCAL.qa).toArray(); LS.set('gloveMount3', gMount);
         gloveRecenter(p, GCAL.qa); GCAL.step = 0; GCAL.done = now; SFX.win();
       }
     } else GCAL.t2 = 0;
@@ -1202,7 +1204,7 @@ function drawGlove(gp) {
     else if (GCAL.step && GCAL.p === pl) { const g = gloveCalTick(); if (g && g.step) tx = `${g.msg} — ${g.sub}`; }
     else if (GCAL.done && GCAL.p === pl && now - GCAL.done < 4000) { tx = 'Haath set ho gaya! Ab glove jis taraf ghumaoge, game mein bhi waisa hi ghumega.'; if (pendingStart) { pendingStart = false; setStatus(''); setTimeout(startGame, 600); } }
     else if (footDone && now - footDone < 4000) tx = 'Pair set ho gaya! Ab aage-peeche aur left-right dono chalega.';
-    else if (gloveLearn < 0 && !gMount) tx = 'Pehno aur khelo: kuch set nahi karna. Steering ulta lage to Glove Studio mein "Glove set (ek baar)" karo — ye glove mein hi save hota hai.';
+    else if (gloveLearn < 0 && !gMount) tx = 'Pehli baar: "Haath set karo" dabao (haath aage → phir upar). Sirf ek baar karna hai.';
     else if (gloveLearn < 0 && pl.footOn && !footCal) tx = 'Pair abhi set nahi hai: "Pair set karo" dabao (3 chhote step).';
     if (tx !== null) $('#gvLearnTxt').textContent = tx;
   } else {
@@ -1497,7 +1499,7 @@ if (params.has('debug')) window.__ta = {
     el('stModeG').onclick = () => cmd(6); el('stModeM').onclick = () => cmd(7);
     el('stModeC').onclick = () => { cmd(10); stat('Controller mode: haath aaram se seedha rakho (wahi center). Ab Asphalt / GTA jaisa game kholo — haath jhukao = joystick, pehli = A, beech = B, teesri = X'); };
     el('stGyro').onclick = () => { cmd(1); stat('Glove ko 2 sec bilkul shaant rakho…'); };
-    el('stMcal').onclick = () => { cmd(2); stat('1) LED do-do blink: haath AAGE seedha, hatheli NEECHE, ruko · 2) dheere blink: haath seedha UPAR uthao, ruko · LED 1 sec jale = ho gaya'); };
+    el('stMcal').onclick = () => { try { gMount = null; LS.set('gloveMount3', null); } catch (e) {} cmd(2); stat('1) LED do-do blink: haath AAGE seedha, hatheli NEECHE, ruko · 2) dheere blink: haath seedha UPAR uthao, ruko · LED 1 sec jale = ho gaya'); };
     el('stPing').onclick = pingTest;
     el('stReset').onclick = () => { cfgNow = { ...DEF }; LS.set('studioProf', 'normal'); show(); cmd(4); };
   };

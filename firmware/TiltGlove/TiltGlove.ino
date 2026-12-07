@@ -236,8 +236,20 @@ void ledBlinks(int n, int ms) { for (int i = 0; i < n; i++) { ledOn(true); delay
 
 void sendMouse(uint8_t btn, int8_t dx, int8_t dy, int8_t wh, int8_t pan);
 void padNeutral();
+bool wifiIsOn = false;
+void wifiOn() {
+  if (wifiIsOn) return;
+  WiFi.mode(WIFI_STA);
+  WiFi.setTxPower(WIFI_POWER_8_5dBm);          // SuperMini: kam power = kam current ke jhatke = Bluetooth stable
+  esp_wifi_set_channel(WIFI_CH, WIFI_SECOND_CHAN_NONE);
+  if (esp_now_init() == ESP_OK) esp_now_register_recv_cb(onRecv);
+  else Serial.println("ESP-NOW start nahi hua (pair ka sensor nahi chalega)");
+  wifiIsOn = true;
+}
+void wifiOff() { if (!wifiIsOn) return; esp_now_deinit(); WiFi.mode(WIFI_OFF); wifiIsOn = false; }
 void setMode(uint8_t m) {           // 0 game, 1 mouse, 2 touch (Glove Touch app), 3 controller (bahar ke games: joystick + A/B/X)
   MODE = m; ctlZero = true;
+  if (m == 0) wifiOn(); else wifiOff();          // WiFi band = Bluetooth ki der kam (mouse / controller / touch)
   if (m != 2) prefs.putUChar("mode", MODE);
   modeLock = true;
   if (MODE == 1) padNeutral(); else sendMouse(0, 0, 0, 0, 0);
@@ -300,6 +312,11 @@ bool hidConnected() { return mouseConnected(); }
 uint8_t padRep[9];
 void padSend(uint8_t btns, int16_t x, int16_t y, int16_t z, int16_t rz) {
   if (!hidConnected()) return;
+  static int16_t px = 0, py = 0, pz = 0, prz = 0; static uint8_t pb = 255; static unsigned long pt = 0;
+  unsigned long nt = millis();
+  // sirf badlaav pe bhejo (ya har 100 ms) — Bluetooth ki line jam na ho, warna der badhti jaati hai
+  if (btns == pb && abs(x - px) < 40 && abs(y - py) < 40 && abs(z - pz) < 40 && abs(rz - prz) < 40 && nt - pt < 100) return;
+  pb = btns; px = x; py = y; pz = z; prz = rz; pt = nt;
   padRep[0] = btns & 0x0F;
   padRep[1] = x & 0xFF; padRep[2] = x >> 8; padRep[3] = y & 0xFF; padRep[4] = y >> 8;
   padRep[5] = z & 0xFF; padRep[6] = z >> 8; padRep[7] = rz & 0xFF; padRep[8] = rz >> 8;
@@ -559,8 +576,28 @@ void studioTick(unsigned long now) {
     int16_t qq[4] = {(int16_t)(hw * 16384), (int16_t)(hx * 16384), (int16_t)(hy * 16384), (int16_t)(hz * 16384)};
     memcpy(b + 4, qq, 8); liveChr->setValue(b, 14); liveChr->notify();
   }
-  // judne ke baad bhi dikhta rahe (taaki Glove Studio isse dhoondh sake)
-  if (now - advT > 1000) { advT = now; int n = mSrv->getConnectedCount(); if (n > 0 && n < 3 && !NimBLEDevice::getAdvertising()->isAdvertising()) NimBLEDevice::startAdvertising(); }
+  // Bluetooth ki der kam: judne ke baad advertising band (sirf pehle 30 sec dheema, taaki Glove Studio dhoondh sake)
+  static unsigned long connStart = 0; static int lastN = 0; static bool paramsDone = false;
+  if (now - advT > 500) {
+    advT = now;
+    NimBLEAdvertising *adv = NimBLEDevice::getAdvertising();
+    int n = mSrv->getConnectedCount();
+    if (n > 0 && lastN == 0) { connStart = now; paramsDone = false; }
+    if (n > 0 && !paramsDone && now - connStart > 1500) {   // tablet se tez connection maango (7.5-15 ms)
+      paramsDone = true;
+#ifdef NIMBLE_V2
+      mSrv->updateConnParams(mSrv->getPeerInfo(0).getConnHandle(), 6, 12, 0, 300);
+#else
+      { std::vector<uint16_t> pd = mSrv->getPeerDevices(); if (!pd.empty()) mSrv->updateConnParams(pd[0], 6, 12, 0, 300); }
+#endif
+    }
+    if (n > 0) {
+      bool want = n == 1 && now - connStart < 30000;
+      if (want && !adv->isAdvertising()) { adv->setMinInterval(640); adv->setMaxInterval(800); adv->start(); }
+      else if (!want && adv->isAdvertising()) adv->stop();
+    } else if (lastN > 0) { adv->stop(); adv->setMinInterval(32); adv->setMaxInterval(48); adv->start(); }   // toota: tez advertise = turant jude
+    lastN = n;
+  }
 }
 
 void setup() {
@@ -578,11 +615,7 @@ void setup() {
   mpuInit(); calibrateGyro();
   ledBlinks(MODE ? 2 : 1, MODE ? 150 : 500);      // 1 lamba blink = GAME, 2 chhote = MOUSE
 
-  WiFi.mode(WIFI_STA);
-  WiFi.setTxPower(WIFI_POWER_8_5dBm);          // SuperMini: kam power = kam current ke jhatke = Bluetooth stable
-  esp_wifi_set_channel(WIFI_CH, WIFI_SECOND_CHAN_NONE);
-  if (esp_now_init() == ESP_OK) esp_now_register_recv_cb(onRecv);
-  else Serial.println("ESP-NOW start nahi hua (pair ka sensor nahi chalega)");
+  if (MODE == 0) wifiOn();                      // pair sensor (WiFi) sirf GAME mode mein — baaki modes mein Bluetooth ko poora radio
 
   hidBegin();
   lastUs = micros(); bootAt = millis();
