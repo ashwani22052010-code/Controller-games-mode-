@@ -6,8 +6,9 @@ android {
         applicationId 'com.ashu.tiltarcade'
         minSdk 21
         targetSdk 34
-        versionCode (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
-        versionName "1.${System.getenv('GITHUB_RUN_NUMBER') ?: '0'}"
+        def runNo = System.getenv('GITHUB_RUN_NUMBER') ?: '1'
+        versionCode = Integer.parseInt(runNo)
+        versionName = "1.${runNo}"
     }
     signingConfigs {
         release { storeFile file('tiltarcade.jks'); storePassword 'tiltarcade123'; keyAlias 'tilt'; keyPassword 'tiltarcade123' }
