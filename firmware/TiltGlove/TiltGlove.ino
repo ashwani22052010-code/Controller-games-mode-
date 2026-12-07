@@ -27,7 +27,12 @@
        angootha + beech    = chhota touch: BACK  ·  pakde raho + haath upar/neeche = scroll (left/right = side scroll)
        angootha + teesri   = 1 tap: HOME  ·  2 tap: play/pause  ·  3 tap: cursor speed (dheema / normal / tez)
                              3 sec pakde raho = mouse dobara set karo (LED batata hai)
-  Version 5 pehli baar: tablet ki Bluetooth settings mein purane "Tilt Glove 2" aur "Tilt Mouse" dono ko FORGET karo,
+       HAWA MEIN SHAPE: teesri ungli ek tap, phir turant dobara pakdo aur haath se shape banao, chhodo:
+         left = Back · right = agla · upar = volume+ · neeche = volume- · gol (clockwise) = Home · gol (ulta) = Search
+       DO BAAR GLOVE THAPTHAPAO (table pe) = play/pause
+       VOLUME KNOB: beech wali pakdo aur kalai ghumao
+       (sab kaam game ke "Glove Studio" page se badal sakte ho)
+  Version 5+ pehli baar: tablet ki Bluetooth settings mein purane "Tilt Glove 2" aur "Tilt Mouse" dono ko FORGET karo,
   phir "Tilt Glove 2" ko ek baar pair karo.
 */
 #include <Wire.h>
@@ -195,10 +200,14 @@ static const uint8_t HID_DESC[] = {
 };
 const uint16_t KEY_BACK = 0x0224, KEY_HOME = 0x0223, KEY_PLAY = 0x00CD;
 // ---- Glove Studio settings (game ke "Glove Studio" page se Bluetooth pe badalti hain, board mein save) ----
-struct Cfg { uint8_t ver, speed, smooth, dead, accel, flags, freeze, scroll, prec, actI, actM, actR; };
-// flags: bit0 X ulta, bit1 Y ulta, bit2 hatheli upar = cursor ruke (clutch), bit3 scroll phisle (inertia)
+struct Cfg { uint8_t ver, speed, smooth, dead, accel, flags, freeze, scroll, prec, actI, actM, actR, gL, gR, gU, gD, gCW, gCCW, gKnock; };
+// flags: bit0 X ulta, bit1 Y ulta, bit2 hatheli upar = cursor ruke (clutch), bit3 scroll phisle (inertia), bit4 volume knob ulta, bit5 volume knob on
+// gestures (g*): 0 kuch nahi, 1 Home, 2 Back, 3 Play/Pause, 4 Agla, 5 Pichhla, 6 Volume+, 7 Volume-, 8 Mute, 9 Search/Assistant, 10 mode badlo
 // actions: 0 kuch nahi, 1 click/drag, 2 BACK + pakad ke scroll, 3 taps (Home/Play/speed) + pakad ke precision, 4 right click, 5 middle click
-const Cfg CFG_DEF = {1, 50, 50, 20, 50, 0x08, 12, 50, 30, 1, 2, 3};
+const Cfg CFG_DEF = {2, 50, 50, 20, 50, 0x28, 12, 50, 30, 1, 2, 3, 2, 4, 6, 7, 1, 9, 3};
+const uint16_t GUSE[] = {0, 0x0223, 0x0224, 0x00CD, 0x00B5, 0x00B6, 0x00E9, 0x00EA, 0x00E2, 0x0221, 0};
+uint8_t lastGest = 0, gestCount = 0;
+float lastAmag = 1;
 Cfg cfg = CFG_DEF;
 NimBLECharacteristic *cfgChr = nullptr, *liveChr = nullptr, *cmdChr = nullptr;
 #define STUDIO_SVC "7a1c0000-5a3e-4b8e-9c2d-4f1a7d9e2b00"
@@ -231,7 +240,7 @@ void switchMode() {                 // turant badlo — restart nahi, Bluetooth 
 }
 
 void hidBegin() {
-  if (prefs.getBytes("cfg", &cfg, sizeof(cfg)) != sizeof(cfg) || cfg.ver != 1) cfg = CFG_DEF;
+  if (prefs.getBytes("cfg", &cfg, sizeof(cfg)) != sizeof(cfg) || cfg.ver != 2) cfg = CFG_DEF;
   NimBLEDevice::init("Tilt Glove 2");
   NimBLEDevice::setSecurityAuth(true, false, false);          // bonding: ek baar pair, phir hamesha khud jude
   NimBLEDevice::setSecurityIOCap(BLE_HS_IO_NO_INPUT_OUTPUT);
@@ -349,6 +358,34 @@ float mAccX = 0, mAccY = 0, mFx = 0, mFy = 0, mWh = 0, mPan = 0, mWv = 0, mPv = 
 unsigned long mFreeze = 0, mLastSend = 0, ringTapT = 0;
 int ringTaps = 0; bool mScroll = false, mScrolled = false, mBoth = false, ringHeldDone = false, mPrec = false;
 uint8_t mBtns = 0;
+// ---- gestures: hawa mein shape (teesri ungli: tap + pakad ke banao) ----
+void runGesture(uint8_t g, uint8_t act) {
+  lastGest = g; gestCount++;
+  const char *nm[] = {"", "LEFT", "RIGHT", "UP", "DOWN", "GOL (clockwise)", "GOL (anti-clockwise)", "DOUBLE KNOCK", "KNOB+", "KNOB-"};
+  Serial.print("Gesture: "); Serial.println(nm[g < 10 ? g : 0]);
+  if (act == 10) { switchMode(); return; }
+  if (act == 0 || act > 10) return;
+  int rep = (act == 6 || act == 7) && g <= 7 ? 3 : 1;          // volume gesture = 3 step
+  for (int k = 0; k < rep; k++) sendKey(GUSE[act]);
+  ledOn(false); delay(40); ledOn(true);
+}
+float gPx[120], gPy[120]; int gN = 0; bool drawing = false; float drX = 0, drY = 0; unsigned long drT = 0;
+void recognize() {
+  if (gN < 4) return;
+  float L = 0, minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9, turn = 0, pvx = 0, pvy = 0; bool hasPrev = false;
+  for (int i = 0; i < gN; i++) { minx = min(minx, gPx[i]); maxx = max(maxx, gPx[i]); miny = min(miny, gPy[i]); maxy = max(maxy, gPy[i]); }
+  for (int i = 1; i < gN; i++) {
+    float vx = gPx[i] - gPx[i - 1], vy = gPy[i] - gPy[i - 1], l = sqrtf(vx * vx + vy * vy); L += l;
+    if (l < 0.8f) continue;
+    if (hasPrev) turn += atan2f(pvx * vy - pvy * vx, pvx * vx + pvy * vy);
+    pvx = vx; pvy = vy; hasPrev = true;
+  }
+  float dx = gPx[gN - 1] - gPx[0], dy = gPy[gN - 1] - gPy[0], D = sqrtf(dx * dx + dy * dy), big = max(maxx - minx, maxy - miny);
+  if (L < 14) return;                                                   // bahut chhota = kuch nahi
+  if (fabsf(turn) > 4.7f && D < 0.65f * big) { if (turn < 0) runGesture(5, cfg.gCW); else runGesture(6, cfg.gCCW); return; }
+  if (fabsf(dx) > fabsf(dy)) runGesture(dx > 0 ? 2 : 1, dx > 0 ? cfg.gR : cfg.gL);
+  else runGesture(dy > 0 ? 3 : 4, dy > 0 ? cfg.gU : cfg.gD);
+}
 Finger *fingerOf(uint8_t act) { if (cfg.actI == act) return &fI; if (cfg.actM == act) return &fM; if (cfg.actR == act) return &fR; return nullptr; }
 
 void mouseLoop(unsigned long now, float dt) {
@@ -390,11 +427,27 @@ void mouseLoop(unsigned long now, float dt) {
       }
     } else if (a == 3) {                                                // taps / precision / 3 sec = mouse set
       if (chg[k]) {
-        if (f.st) { ringHeldDone = false; mPrec = false; }
+        if (f.st) { ringHeldDone = false; mPrec = false;
+          if (ringTaps >= 1 && now - ringTapT < 350) { ringTaps = 0; drawing = true; gN = 0; drX = drY = 0; drT = 0; ringHeldDone = true; } }
+        else if (drawing) { drawing = false; recognize(); mFreeze = now + 150; continue; }
         else { if (!ringHeldDone && !mPrec && now - f.down < 600) { ringTaps++; ringTapT = now; } mPrec = false; }
       }
       if (f.st && !ringHeldDone && now - f.down > 250 && lastRate > 12) mPrec = true;    // pakad ke haath hilaya = precision
       if (f.st && !ringHeldDone && !mPrec && now - f.down > 3000) { ringHeldDone = true; ringTaps = 0; mouseCalStart(); return; }
+    }
+  }
+  if (drawing) {                                                        // shape bana rahe ho: cursor ruka, raasta yaad karo
+    drX += -yawRate * dt; drY += pitchRate * dt;
+    if (now - drT >= 20 && gN < 120) { drT = now; gPx[gN] = drX; gPy[gN] = drY; gN++; }
+    ledOn((now / 60) % 2);
+    return;
+  }
+  // do baar glove thapthapao (table / haath pe) = gesture
+  {
+    static unsigned long kT = 0, kPrev = 0;
+    if (lastAmag > 2.3f && lastRate < 220 && now - kT > 120) {
+      kT = now;
+      if (now - kPrev < 450) { runGesture(7, cfg.gKnock); kPrev = 0; } else kPrev = now;
     }
   }
   if (ringTaps && now - ringTapT > 380) {
@@ -415,6 +468,16 @@ void mouseLoop(unsigned long now, float dt) {
 
   Finger *sf = fingerOf(2);
   const float sk = 0.08f + cfg.scroll * 0.0028f;
+  if (mScroll && sf && sf->st && now - sf->down > 180 && (cfg.flags & 32)) {   // kalai ghumao = volume knob
+    static float knob = 0;
+    float rw[3]; qRot(mR, rw); float fx = -rw[1], fy = rw[0], fl = sqrtf(fx * fx + fy * fy);
+    if (fl > 0.3f) {
+      float roll = (ww[0] * fx + ww[1] * fy) / fl * ((cfg.flags & 16) ? -1.0f : 1.0f);
+      if (fabsf(roll) > 25) knob += roll * dt;
+      if (knob > 20) { knob = 0; runGesture(8, 6); mScrolled = true; }
+      if (knob < -20) { knob = 0; runGesture(9, 7); mScrolled = true; }
+    }
+  }
   if (mScroll && sf && sf->st && now - sf->down > 180) {
     mWv = -mFy * sk; mPv = mFx * sk;                                   // scroll ki speed (inertia ke liye yaad)
     mWh += mWv * dt; mPan += mPv * dt;
@@ -443,7 +506,7 @@ void studioTick(unsigned long now) {
   if (!cfgChr) return;
   static uint8_t lastCmd[2] = {0, 0}; static unsigned long liveT = 0, advT = 0;
   NimBLEAttValue v = cfgChr->getValue();
-  if (v.length() == sizeof(Cfg) && memcmp(v.data(), &cfg, sizeof(Cfg)) != 0 && v.data()[0] == 1) {
+  if (v.length() == sizeof(Cfg) && memcmp(v.data(), &cfg, sizeof(Cfg)) != 0 && v.data()[0] == 2) {
     memcpy(&cfg, v.data(), sizeof(Cfg)); prefs.putBytes("cfg", &cfg, sizeof(cfg)); Serial.println("Glove Studio: nayi settings save");
   }
   NimBLEAttValue c = cmdChr->getValue();
@@ -461,11 +524,11 @@ void studioTick(unsigned long now) {
   }
   if (now - liveT >= 40 && hidConnected()) {                 // 25 baar/sec: Studio mein live 3D haath
     liveT = now;
-    uint8_t b[12]; b[0] = MODE;
+    uint8_t b[14]; b[0] = MODE; b[12] = lastGest; b[13] = gestCount;
     b[1] = (digitalRead(PIN_INDEX) == LOW ? 1 : 0) | (digitalRead(PIN_MIDDLE) == LOW ? 2 : 0) | (digitalRead(PIN_RING) == LOW ? 4 : 0) | (now - footAt < 500 ? 8 : 0);
     b[2] = mCalOk ? 1 : 0; b[3] = (uint8_t)min(255.0f, lastRate / 4);
     int16_t qq[4] = {(int16_t)(q0 * 16384), (int16_t)(q1 * 16384), (int16_t)(q2 * 16384), (int16_t)(q3 * 16384)};
-    memcpy(b + 4, qq, 8); liveChr->setValue(b, 12); liveChr->notify();
+    memcpy(b + 4, qq, 8); liveChr->setValue(b, 14); liveChr->notify();
   }
   // judne ke baad bhi dikhta rahe (taaki Glove Studio isse dhoondh sake)
   if (now - advT > 1000) { advT = now; int n = mSrv->getConnectedCount(); if (n > 0 && n < 3 && !NimBLEDevice::getAdvertising()->isAdvertising()) NimBLEDevice::startAdvertising(); }
@@ -523,7 +586,7 @@ void loop() {
 
   // pehle 2 sec filter jaldi settle ho, phir smooth
   // tez swing/punch ke time accelerometer gravity nahi dikhata -> us waqt sirf gyro (angle bigde nahi)
-  float amag = sqrt(ax * ax + ay * ay + az * az);
+  float amag = sqrt(ax * ax + ay * ay + az * az); lastAmag = amag;
   float beta = (now - bootAt < 2000) ? 0.6f : (fabsf(amag - 1.0f) > 0.35f ? 0.0f : 0.04f);
   madgwick(gx, gy, gz, ax, ay, az, dt, beta);
 
