@@ -151,6 +151,24 @@ input[type=range]{padding:0;border:0;background:none;min-height:36px}
 .ffWarn:empty{display:none}
 .ffCross{position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-15px;border:2px solid rgba(255,255,255,.8);border-radius:50%;pointer-events:none}
 .ffCam{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:rgba(20,11,36,.82);padding:6px 14px;border-radius:10px;font:700 14px Inter;opacity:0;transition:opacity .3s;pointer-events:none}
+.studio{position:fixed;inset:0;z-index:60;background:rgba(10,6,22,.86);display:flex;align-items:center;justify-content:center;padding:12px;overflow:auto}
+.studio[hidden]{display:none}
+.stBox{background:var(--card);border:2px solid var(--line);border-radius:22px;padding:16px;width:min(980px,100%);max-height:96vh;overflow:auto}
+.stHead{display:flex;justify-content:space-between;align-items:center}.stHead h2{margin:0}
+.stGrid{display:grid;grid-template-columns:minmax(260px,1fr) 1.3fr;gap:16px;margin-top:10px}
+@media (max-width:760px){.stGrid{grid-template-columns:1fr}}
+#stCv{width:100%;max-width:340px;background:#120a24;border-radius:14px;display:block}
+.stFing{display:flex;gap:6px;margin:8px 0}.stFing span{flex:1;text-align:center;padding:6px 0;border-radius:10px;background:var(--line);font-weight:800;font-size:13px}
+.stFing span.on{background:var(--cyan);color:#10203a}
+.stBtns button{min-height:40px;padding:6px 10px;font-size:14px}
+.stProf button{min-height:38px;padding:6px 12px;font-size:14px}.stProf button.on{background:var(--cyan);color:#10203a}
+.stSl{display:grid;grid-template-columns:150px 1fr 44px;align-items:center;gap:8px;margin:6px 0;font-size:14px}
+.stSl input{width:100%}.stSl b{text-align:right}
+.stChk{display:inline-flex;align-items:center;gap:6px;margin:4px 12px 4px 0;font-size:14px}
+.stAct{display:grid;grid-template-columns:150px 1fr;gap:8px;margin:6px 0;font-size:14px;align-items:center}
+.stAct select{min-height:38px;border-radius:10px;background:var(--line);border:0;padding:4px 8px}
+.stChk input{width:20px;height:20px;min-height:0;flex:none;margin:0}
+#stFlags{display:flex;flex-wrap:wrap}
 </style>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -181,6 +199,7 @@ input[type=range]{padding:0;border:0;background:none;min-height:36px}
       <div class="row tog" style="justify-content:center">
         <button id="camAdd">+ Camera (haath)</button>
         <button id="kbAdd">+ Keyboard</button>
+        <button id="studioBtn" class="on">Glove Studio</button>
       </div>
       <p class="mute" style="margin:8px 0 0">Bluetooth gamepad ya Tilt Glove? Button dabao ya haath ghumao, player add ho jayega.</p>
       <div id="gloveBox" hidden>
@@ -271,6 +290,35 @@ input[type=range]{padding:0;border:0;background:none;min-height:36px}
   </div>
   <div class="pad" id="padR">GAS</div>
 </section>
+<div id="studio" class="studio" hidden>
+  <div class="stBox">
+    <div class="stHead"><h2>Glove Studio</h2><button id="stClose" aria-label="Band karo">✕</button></div>
+    <div class="row"><button class="pri" id="stConn">Glove se jodo</button><span class="mute" id="stStat">Juda nahi</span></div>
+    <div class="stGrid">
+      <div class="stLive">
+        <canvas id="stCv" width="300" height="220"></canvas>
+        <div class="stFing"><span id="stF0">Pehli</span><span id="stF1">Beech</span><span id="stF2">Teesri</span><span id="stF3">Pair</span></div>
+        <div class="mute" id="stInfo">—</div>
+        <div class="row stBtns">
+          <button id="stModeG">Game mode</button><button id="stModeM">Mouse mode</button>
+          <button id="stGyro">Gyro calibrate</button><button id="stMcal">Mouse upar-neeche set</button>
+          <button id="stPing">Latency test</button><button id="stReset">Default settings</button>
+        </div>
+        <div class="mute" id="stPingT"></div>
+      </div>
+      <div class="stSet">
+        <h3>Mouse profile</h3>
+        <div class="row stProf"><button data-prof="normal">Normal</button><button data-prof="youtube">YouTube</button><button data-prof="present">Presentation</button><button data-prof="draw">Drawing</button><button data-prof="fast">Tez gamer</button></div>
+        <h3>Mouse settings</h3>
+        <div id="stSliders"></div>
+        <div id="stFlags"></div>
+        <h3>Ungli ka kaam (mouse mode)</h3>
+        <div id="stActs"></div>
+        <p class="mute">Har badlaav turant glove mein save hota hai. Game mode ki ungliyan game ke options mein badlo.</p>
+      </div>
+    </div>
+  </div>
+</div>
 
 <script type="module">
 /* ===== CORE HELPERS ===== */
@@ -760,9 +808,9 @@ if (params.get('join')) { $('#codeIn').value = params.get('join').slice(0, 4); s
 
 const OPTS = {
   cricket: [['mode', 'Mode', ['Chase', 'Super Over', 'Six Machine', 'Batting Battle', 'Bat vs Bowl', 'Nets'], 0], ['overs', 'Overs', ['1', '2', '5'], 1], ['diff', 'Difficulty', ['Easy', 'Medium', 'Hard'], 1], ['time', 'Match', ['Day', 'Night'], 0], ['offset', 'Timing adjust (ms)', ['-120', '-80', '-40', '0', '40', '80', '120'], 3]],
-  race: [['mode', 'Mode', ['Grand Prix', 'Time Trial', 'Knockout', 'Coin Rush'], 0], ['track', 'Track', ['Green Hills', 'Neon City', 'Desert Canyon'], 0], ['laps', 'Laps', ['2', '3', '5'], 1], ['bots', 'Bots', ['0', '1', '2', '3'], 2], ['diff', 'Difficulty', ['Easy', 'Medium', 'Hard'], 1], ['gsens', 'Glove sensitivity', ['Kam', 'Normal', 'Zyada'], 1], ['assist', 'Steering assist', ['Off', 'Halka', 'Zyada'], 1]],
+  race: [['mode', 'Mode', ['Grand Prix', 'Time Trial', 'Knockout', 'Coin Rush'], 0], ['track', 'Track', ['Green Hills', 'Neon City', 'Desert Canyon'], 0], ['laps', 'Laps', ['2', '3', '5'], 1], ['bots', 'Bots', ['0', '1', '2', '3'], 2], ['diff', 'Difficulty', ['Easy', 'Medium', 'Hard'], 1], ['gsens', 'Glove sensitivity', ['Kam', 'Normal', 'Zyada'], 1], ['assist', 'Steering assist', ['Off', 'Halka', 'Zyada'], 1], ['gdead', 'Glove dead zone', ['Chhota', 'Normal', 'Bada'], 1], ['gsmooth', 'Glove smoothing', ['Kam', 'Normal', 'Zyada'], 1], ['ginv', 'Steering ulta', ['Nahi', 'Haan'], 0], ['autogas', 'Auto gas (glove)', ['On', 'Off'], 0], ['gswap', 'Nitro/Brake ungli badlo', ['Nahi', 'Haan'], 0]],
   vr: [['vrgame', 'Game', VR_GAMES, 0], ['display', 'Display', ['VR headset', 'Screen'], 0], ['diff', 'Difficulty', ['Easy', 'Medium', 'Hard'], 1], ['phone', 'Phone screen', ['6.1 inch', '6.5 inch', '6.7 inch', '6.9 inch'], 2], ['lens', 'Aankhon ki doori', ['58 mm', '60 mm', '63 mm', '66 mm', '70 mm'], 2], ['zoom', 'VR zoom', ['Chhota', 'Normal', 'Bada'], 1]],
-  flight: [['mode', 'Mode', ['Free Flight 360', 'Ring Rush', 'Endless', 'Time Attack', 'Dodge'], 0], ['ctrl', 'Control (360 map)', ['Easy (haath jaisa)', 'Pro (loop + ulta)'], 0], ['theme', 'Time', ['Day', 'Sunset', 'Night'], 0], ['diff', 'Difficulty', ['Easy', 'Medium', 'Hard'], 1], ['gsens', 'Glove sensitivity', ['Kam', 'Normal', 'Zyada'], 1]]
+  flight: [['mode', 'Mode', ['Free Flight 360', 'Ring Rush', 'Endless', 'Time Attack', 'Dodge'], 0], ['ctrl', 'Control (360 map)', ['Easy (haath jaisa)', 'Pro (loop + ulta)'], 0], ['theme', 'Time', ['Day', 'Sunset', 'Night'], 0], ['diff', 'Difficulty', ['Easy', 'Medium', 'Hard'], 1], ['gsens', 'Glove sensitivity', ['Kam', 'Normal', 'Zyada'], 1], ['gdead', 'Glove dead zone', ['Chhota', 'Normal', 'Bada'], 1], ['gsmooth', 'Glove smoothing', ['Kam', 'Normal', 'Zyada'], 1], ['ginv', 'Steering ulta', ['Nahi', 'Haan'], 0], ['pinv', 'Upar/neeche ulta', ['Nahi', 'Haan'], 0], ['gswap', 'Boost/Slow ungli badlo', ['Nahi', 'Haan'], 0]]
 };
 const HOWTO = {
   vr: '<b>13 VR games.</b> Is phone pe Game Screen kholo, game chuno, Start dabao aur phone VR box mein lagao. <b>Sir ghumao</b> = dekho, <b>double tap</b> = seedha. <b>Tilt Glove 2:</b> game shuru hote hi <b>haath aage seedha, mutthi band, angootha upar</b> rakho (1 sec) — pehli baar ye bhi bolega "haath upar uthao". Uske baad bat / racket / talwar <b>bilkul tumhare haath jaisa</b> ghumega: jaise asli bat pakadte ho waise pakdo (cricket mein angootha neeche = bat neeche). Game ke beech haath khisak jaaye to <b>angootha + teesri ungli 1.5 sec</b> = dobara center. Pair ka sensor = aage-peeche <b>aur left-right</b> kadam (jidhar wazan daaloge, batsman / player udhar chalega) — lobby mein ek baar "Pair set karo". <b>Neon Studio:</b> block pe jo teer hai usi disha mein talwar chalao, laal bomb mat chhuo, diwaar aaye to sir jhuka ke / side jhuk ke bacho. <b>Bina glove:</b> VR box ka button / screen tap = swing, nazar = nishana. Keyboard: arrows = haath, Space = swing, A = kheencho, Q/E = jhuko, W/S = aage-peeche, Z/X = left-right.',
@@ -1019,8 +1067,9 @@ function gloveCalTick() {
 }
 /* glove -> game: dead zone + smooth curve + halka filter (haath ka kaanpna steering pe na aaye) */
 const GSENS = { Kam: 0.72, Normal: 1, Zyada: 1.4 };
-function gShape(v, full) {
-  const dz = 0.055, a = Math.abs(v); if (a < dz) return 0;
+const GDEAD = { Chhota: 0.03, Normal: 0.055, Bada: 0.09 }, GSMOOTH = { Kam: 26, Normal: 16, Zyada: 9 };
+function gShape(v, full, dz = 0.055) {
+  const a = Math.abs(v); if (a < dz) return 0;
   const t = clamp((a - dz) / (full - dz), 0, 1);
   return Math.sign(v) * (0.55 * t + 0.45 * t * t * t);
 }
@@ -1069,13 +1118,17 @@ function pollPads() {
         if (!f3 && p.f3Was && nowG - (p.f3Down || 0) < 450) p.f3Tap = nowG;
         p.f3Was = f3;
         if (mode === 'play' && (selGame === 'race' || selGame === 'flight')) {
-          const sens = GSENS[cfg[selGame].gsens] || 1;
-          const steer = gFilt(p, 'gSf', gShape(p.gRoll * sens, selGame === 'race' ? 0.62 : 0.7), dtG);
-          const ptch = gFilt(p, 'gPf', gShape(-p.gPitch * sens, 0.6), dtG);
+          const C = cfg[selGame], sens = GSENS[C.gsens] || 1, dz = GDEAD[C.gdead] ?? 0.055, sm = GSMOOTH[C.gsmooth] || 16;
+          const steer = gFilt(p, 'gSf', gShape(p.gRoll * sens, selGame === 'race' ? 0.62 : 0.7, dz), dtG, sm) * (C.ginv === 'Haan' ? -1 : 1);
+          const ptch = gFilt(p, 'gPf', gShape(-p.gPitch * sens, 0.6, dz), dtG, sm) * (C.pinv === 'Haan' ? -1 : 1);
           p.gSteer = steer; p.gPtch = ptch;
           i.s = steer;
-          if (selGame === 'race') { i.p = 0; i.b = f2 ? 1 : 0; i.g = i.b ? 0 : 1; i.x = f1 ? 1 : 0; }
-          else { i.p = -ptch; i.g = f1 ? 1 : 0; i.b = f2 ? 1 : 0; i.x = nowG - (p.f3Tap || 0) < 140 ? 1 : 0; }
+          const [bA, bB] = C.gswap === 'Haan' ? [f2, f1] : [f1, f2];   // pehli / beech ungli ka kaam badlo
+          if (selGame === 'race') {
+            i.p = 0; i.x = bA ? 1 : 0; i.b = bB ? 1 : 0;
+            i.g = C.autogas === 'Off' ? (i.b ? 0 : clamp(ptch * -1.6, 0, 1)) : (i.b ? 0 : 1);   // auto gas off = haath aage jhukao = gas
+          }
+          else { i.p = -ptch; i.g = bA ? 1 : 0; i.b = bB ? 1 : 0; i.x = nowG - (p.f3Tap || 0) < 140 ? 1 : 0; }
         }
         // angootha + pehli ungli 1.5 sec dabaye rakho = haath center
         // haath center: lobby mein angootha + pehli ungli 1.5 sec; game ke andar angootha + teesri ungli 1.5 sec (pehli ungli game mein kaam aati hai)
@@ -1291,6 +1344,131 @@ if (params.has('debug')) window.__ta = {
   three: () => THREE, gl: { gloveCalStart, gloveCalTick, gloveDelta, gloveRecenter, GCAL, mount: () => gMount },
   foot: { footRead, footMap, tick: pl => footCalTick(pl), start() { footStep = 0; footT0 = performance.now(); footAcc = { n: 0, s1: 0, s2: 0, hold: 0 }; }, step: () => footStep, cal: () => footCal }
 };
+
+/* ===== GLOVE STUDIO: glove ki settings + live 3D + latency (Web Bluetooth, Chrome / app) ===== */
+(() => {
+  const SVC = '7a1c0000-5a3e-4b8e-9c2d-4f1a7d9e2b00', U = n => `7a1c000${n}-5a3e-4b8e-9c2d-4f1a7d9e2b00`;
+  const KEYS = ['ver', 'speed', 'smooth', 'dead', 'accel', 'flags', 'freeze', 'scroll', 'prec', 'actI', 'actM', 'actR'];
+  const DEF = { ver: 1, speed: 50, smooth: 50, dead: 20, accel: 50, flags: 8, freeze: 12, scroll: 50, prec: 30, actI: 1, actM: 2, actR: 3 };
+  const PROFILES = {
+    normal: { ...DEF },
+    youtube: { ...DEF, speed: 45, smooth: 62, scroll: 60, flags: 8 },
+    present: { ...DEF, speed: 34, smooth: 78, dead: 30, prec: 25, accel: 35 },
+    draw: { ...DEF, speed: 40, smooth: 30, dead: 8, accel: 15, freeze: 6 },
+    fast: { ...DEF, speed: 80, smooth: 35, accel: 75, dead: 15 }
+  };
+  const SLIDERS = [['speed', 'Cursor speed', 0, 100, v => v], ['smooth', 'Smoothing', 0, 100, v => v], ['dead', 'Dead zone', 0, 60, v => (v / 10).toFixed(1) + '°/s'],
+    ['accel', 'Acceleration', 0, 100, v => v], ['scroll', 'Scroll speed', 0, 100, v => v], ['prec', 'Precision speed', 10, 100, v => v + '%'], ['freeze', 'Click pe cursor ruke', 0, 30, v => v * 10 + 'ms']];
+  const FLAGS = [[1, 'Left/right ulta'], [2, 'Upar/neeche ulta'], [4, 'Hatheli upar = cursor ruke (clutch)'], [8, 'Scroll ke baad page phisle']];
+  const ACTS = ['Kuch nahi', 'Click / drag', 'Back + pakad ke scroll', 'Tap: Home · 2 tap: Play · 3 tap: speed · pakad: precision', 'Right click', 'Middle click'];
+  const FINGERS = [['actI', 'Angootha + pehli'], ['actM', 'Angootha + beech'], ['actR', 'Angootha + teesri']];
+  let dev = null, cCfg = null, cLive = null, cCmd = null, cfgNow = { ...(LS.get('studioCfg', DEF)) }, live = null, seq = 1, q = Promise.resolve(), pingS = {}, pings = [];
+  const el = id => document.getElementById(id), stat = t => { el('stStat').textContent = t; };
+  const run = fn => (q = q.then(fn).catch(e => { console.warn(e); stat('Galti: ' + (e.message || e)); }));   // GATT kaam ek ek karke
+
+  function buildUI() {
+    el('stSliders').innerHTML = SLIDERS.map(([k, l, a, b]) => `<label class="stSl"><span>${l}</span><input type="range" min="${a}" max="${b}" data-k="${k}"><b id="stv_${k}"></b></label>`).join('');
+    el('stFlags').innerHTML = FLAGS.map(([bit, l]) => `<label class="stChk"><input type="checkbox" data-bit="${bit}"> ${l}</label>`).join('');
+    el('stActs').innerHTML = FINGERS.map(([k, l]) => `<label class="stAct"><span>${l}</span><select data-a="${k}">${ACTS.map((t, i) => `<option value="${i}">${t}</option>`).join('')}</select></label>`).join('');
+    el('stSliders').querySelectorAll('input').forEach(i => i.oninput = () => { cfgNow[i.dataset.k] = +i.value; show(); push(); });
+    el('stFlags').querySelectorAll('input').forEach(i => i.onchange = () => { const b = +i.dataset.bit; cfgNow.flags = i.checked ? cfgNow.flags | b : cfgNow.flags & ~b; push(); });
+    el('stActs').querySelectorAll('select').forEach(s => s.onchange = () => { cfgNow[s.dataset.a] = +s.value; push(); });
+    document.querySelectorAll('[data-prof]').forEach(b => b.onclick = () => { cfgNow = { ...PROFILES[b.dataset.prof] }; LS.set('studioProf', b.dataset.prof); show(); push(true); SFX.click?.(); });
+  }
+  function show() {
+    for (const [k, , , , f] of SLIDERS) { const i = el('stSliders').querySelector(`[data-k="${k}"]`); i.value = cfgNow[k]; el('stv_' + k).textContent = f(cfgNow[k]); }
+    el('stFlags').querySelectorAll('input').forEach(i => { i.checked = !!(cfgNow.flags & +i.dataset.bit); });
+    el('stActs').querySelectorAll('select').forEach(s => { s.value = cfgNow[s.dataset.a]; });
+    const pr = LS.get('studioProf', ''); document.querySelectorAll('[data-prof]').forEach(b => b.classList.toggle('on', b.dataset.prof === pr));
+  }
+  let pushT = 0;
+  function push(now) {
+    LS.set('studioCfg', cfgNow);
+    clearTimeout(pushT); pushT = setTimeout(() => {
+      if (!cCfg) { stat('Settings yahan save hain — glove jodne pe bhej denge'); return; }
+      const b = new Uint8Array(KEYS.map(k => cfgNow[k] & 255)); b[0] = 1;
+      run(() => cCfg.writeValue(b)).then(() => stat('Glove mein save ho gaya ✓'));
+    }, now ? 0 : 250);
+  }
+  const cmd = n => { if (!cCmd) { stat('Pehle glove jodo'); return Promise.resolve(); } const s = seq = (seq % 250) + 1; return run(() => cCmd.writeValue(new Uint8Array([n, s]))).then(() => s); };
+
+  async function connect() {
+    if (!navigator.bluetooth) { stat('Is browser mein Bluetooth settings nahi chalti. Chrome (ya Tilt Arcade app) mein kholo.'); return; }
+    try {
+      stat('Glove dhoondh rahe hain… list mein "Tilt Glove 2" chuno');
+      dev = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'Tilt Glove' }], optionalServices: [SVC] });
+      dev.addEventListener('gattserverdisconnected', () => { cCfg = cLive = cCmd = null; stat('Glove se toot gaya — dobara jodo'); el('stConn').textContent = 'Glove se jodo'; });
+      stat('Jod rahe hain…');
+      const g = await dev.gatt.connect(), s = await g.getPrimaryService(SVC);
+      cCfg = await s.getCharacteristic(U(1)); cLive = await s.getCharacteristic(U(2)); cCmd = await s.getCharacteristic(U(3));
+      await cLive.startNotifications(); cLive.addEventListener('characteristicvaluechanged', e => onLive(e.target.value));
+      await cCmd.startNotifications(); cCmd.addEventListener('characteristicvaluechanged', e => onCmd(e.target.value));
+      const v = await cCfg.readValue();
+      if (v.byteLength === 12 && v.getUint8(0) === 1) { KEYS.forEach((k, i) => { cfgNow[k] = v.getUint8(i); }); LS.set('studioCfg', cfgNow); show(); }
+      stat('Juda hai ✓ — settings badlo, turant glove mein jayengi'); el('stConn').textContent = 'Juda ✓';
+    } catch (e) {
+      if (e && e.name === 'NotFoundError') stat('Koi glove nahi chuna. Glove chalu hai? (Version 6 code chahiye)');
+      else if (e && /service/i.test(e.message || '')) stat('Glove mein purana code hai — naya TiltGlove.ino (v6) upload karo');
+      else stat('Nahi jud paaya: ' + (e.message || e));
+    }
+  }
+  function onLive(v) {
+    if (v.byteLength < 12) return;
+    live = { mode: v.getUint8(0), f: v.getUint8(1), cal: v.getUint8(2), rate: v.getUint8(3) * 4,
+      q: [v.getInt16(4, true), v.getInt16(6, true), v.getInt16(8, true), v.getInt16(10, true)].map(x => x / 16384) };
+  }
+  function onCmd(v) {
+    if (v.byteLength >= 2 && v.getUint8(0) === 5) {
+      const s = v.getUint8(1), t0 = pingS[s]; if (!t0) return; delete pingS[s];
+      pings.push((performance.now() - t0) / 2);
+      if (pings.length >= 15) { const ms = pings.slice().sort((a, b) => a - b), med = ms[Math.floor(ms.length / 2)]; el('stPingT').textContent = `Bluetooth der (ek taraf): ~${med.toFixed(0)} ms (sabse kam ${ms[0].toFixed(0)} ms) · 25 ms se kam = bahut badhiya`; pings = []; }
+    }
+  }
+  async function pingTest() {
+    if (!cCmd) { stat('Pehle glove jodo'); return; }
+    pings = []; el('stPingT').textContent = 'Naap rahe hain…';
+    for (let k = 0; k < 15; k++) { const s = seq = (seq % 250) + 1; pingS[s] = performance.now(); await run(() => cCmd.writeValue(new Uint8Array([5, s]))); await new Promise(r => setTimeout(r, 90)); }
+  }
+
+  // ---- live 3D sensor (chhota canvas, three.js ki zarurat nahi) ----
+  const V = [[-1, -1.4, -0.25], [1, -1.4, -0.25], [1, 1.4, -0.25], [-1, 1.4, -0.25], [-1, -1.4, 0.25], [1, -1.4, 0.25], [1, 1.4, 0.25], [-1, 1.4, 0.25]];
+  const FACES = [[4, 5, 6, 7, '#3ddcff'], [0, 3, 2, 1, '#2a2350'], [0, 1, 5, 4, '#5b4fa0'], [2, 3, 7, 6, '#ff4d6d'], [1, 2, 6, 5, '#7a6cc8'], [3, 0, 4, 7, '#7a6cc8']];
+  function rot([w, x, y, z], v) { const tx = 2 * (y * v[2] - z * v[1]), ty = 2 * (z * v[0] - x * v[2]), tz = 2 * (x * v[1] - y * v[0]); return [v[0] + w * tx + (y * tz - z * ty), v[1] + w * ty + (z * tx - x * tz), v[2] + w * tz + (x * ty - y * tx)]; }
+  function draw() {
+    if (el('studio').hidden) return;
+    requestAnimationFrame(draw);
+    const cv = el('stCv'), x = cv.getContext('2d'), W = cv.width, H = cv.height; x.clearRect(0, 0, W, H);
+    const qq = live ? live.q : [1, 0, 0, 0];
+    // zameen ka frame: z = upar. Screen: x right, z up, y andar ki taraf (halka perspective)
+    const ca = Math.cos(0.55), sa = Math.sin(0.55);   // camera thoda upar se dekhe
+    const P = V.map(v => { const r0 = rot(qq, v), r = [r0[0], r0[1] * ca - r0[2] * sa, r0[1] * sa + r0[2] * ca], d = 6 + r[1]; return [W / 2 + r[0] * 150 / d * 1.6, H / 2 - r[2] * 150 / d * 1.6, r[1]]; });
+    FACES.map(f => ({ f, z: (P[f[0]][2] + P[f[1]][2] + P[f[2]][2] + P[f[3]][2]) / 4 })).sort((a, b) => b.z - a.z).forEach(({ f }) => {
+      x.beginPath(); x.moveTo(P[f[0]][0], P[f[0]][1]); for (let k = 1; k < 4; k++) x.lineTo(P[f[k]][0], P[f[k]][1]); x.closePath(); x.fillStyle = f[4]; x.fill(); x.strokeStyle = '#120a24'; x.lineWidth = 2; x.stroke();
+    });
+    x.fillStyle = '#ffffff99'; x.font = '12px Inter'; x.fillText('Laal kinara = taaron ki taraf', 8, H - 8);
+    if (live) {
+      ['stF0', 'stF1', 'stF2', 'stF3'].forEach((id, i) => el(id).classList.toggle('on', !!(live.f & (1 << i))));
+      el('stInfo').textContent = `${live.mode ? 'MOUSE mode' : 'GAME mode'} · haath ki speed ${live.rate}°/s · ${live.cal ? 'mouse set hai' : 'mouse: default setting'}`;
+      el('stModeG').classList.toggle('on', live.mode === 0); el('stModeM').classList.toggle('on', live.mode === 1);
+    }
+  }
+  function open() { el('studio').hidden = false; show(); draw(); }
+
+  window.addEventListener('DOMContentLoaded', () => {}, { once: true });
+  const init = () => {
+    if (!el('studio')) return;
+    buildUI(); show();
+    el('studioBtn').onclick = () => { audioInit?.(); open(); };
+    el('stClose').onclick = () => { el('studio').hidden = true; };
+    el('stConn').onclick = connect;
+    el('stModeG').onclick = () => cmd(6); el('stModeM').onclick = () => cmd(7);
+    el('stGyro').onclick = () => { cmd(1); stat('Glove ko 2 sec bilkul shaant rakho…'); };
+    el('stMcal').onclick = () => { if (live && live.mode !== 1) { stat('Pehle Mouse mode chuno'); return; } cmd(2); stat('LED do-do blink: haath screen ki taraf seedha, ruko · phir dheere blink: haath upar uthao'); };
+    el('stPing').onclick = pingTest;
+    el('stReset').onclick = () => { cfgNow = { ...DEF }; LS.set('studioProf', 'normal'); show(); cmd(4); };
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
 
 /* ===== STREET RACING v2 ===== */
 const TRACKS = [
