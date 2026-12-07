@@ -49,7 +49,7 @@ public class TouchSetupActivity extends Activity {
                 "• Gol button pe tap karke chuno: Glove ki kaunsi harkat (haath left/right/upar/neeche, pehli/beech/teesri ungli, swing, ya JOYSTICK) aur kya kaam (tap, hold, swipe, double tap).\n" +
                 "• Save ✓ — har game ka layout alag yaad rehta hai.\n" +
                 "• Khelte waqt haath seedha karke menu se 'Haath center karo'.\n" +
-                "• Glove Touch chalu ho to glove 'TOUCH mode' mein rehta hai (LED: jalti + chhota blink). Band karne pe khud GAME mode.\n\n" +
+                "• Jis game ka layout bana hai, usme glove khud TOUCH mode mein jaata hai. Baaki apps mein glove apne mode (game / mouse / controller) mein hi rehta hai.\n\n" +
                 "Dhyan do: online competitive games (BGMI, Free Fire jaise) mein aise touch tools allowed nahi ho sakte — wahan account ban ho sakta hai. Offline / casual games ke liye use karo.", 14, false));
         ScrollView sv = new ScrollView(this); sv.addView(l); setContentView(sv);
     }

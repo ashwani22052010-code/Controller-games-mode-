@@ -171,6 +171,7 @@ input[type=range]{padding:0;border:0;background:none;min-height:36px}
 #stFlags{display:flex;flex-wrap:wrap}
 .stGest{margin-top:10px;padding:10px;border-radius:12px;background:#1d1238;font-weight:800;font-size:14px}
 .stGest.pop{animation:stpop .5s}@keyframes stpop{0%{background:var(--cyan);color:#10203a}100%{background:#1d1238}}
+#stCFl{display:flex;flex-wrap:wrap}
 </style>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -310,6 +311,10 @@ input[type=range]{padding:0;border:0;background:none;min-height:36px}
         <div class="stGest" id="stGest">Gesture try karo: teesri ungli ek tap, phir pakad ke hawa mein shape banao</div>
       </div>
       <div class="stSet">
+        <h3>Controller mode (Asphalt jaise games)</h3>
+        <p class="mute" style="margin:0 0 6px">Haath kalai se ghumao = steering (bilkul Tilt Arcade racing jaisa) · pehli = A (nitro) · beech = B (brake/drift) · teesri 1.5 sec = center.</p>
+        <div id="stCSl"></div>
+        <div id="stCFl" class="stFlagsC"></div>
         <h3>Mouse profile</h3>
         <div class="row stProf"><button data-prof="normal">Normal</button><button data-prof="youtube">YouTube</button><button data-prof="present">Presentation</button><button data-prof="draw">Drawing</button><button data-prof="fast">Tez gamer</button></div>
         <h3>Mouse settings</h3>
@@ -1360,8 +1365,8 @@ if (params.has('debug')) window.__ta = {
 /* ===== GLOVE STUDIO: glove ki settings + live 3D + latency (Web Bluetooth, Chrome / app) ===== */
 (() => {
   const SVC = '7a1c0000-5a3e-4b8e-9c2d-4f1a7d9e2b00', U = n => `7a1c000${n}-5a3e-4b8e-9c2d-4f1a7d9e2b00`;
-  const KEYS = ['ver', 'speed', 'smooth', 'dead', 'accel', 'flags', 'freeze', 'scroll', 'prec', 'actI', 'actM', 'actR', 'gL', 'gR', 'gU', 'gD', 'gCW', 'gCCW', 'gKnock'];
-  const DEF = { ver: 2, speed: 50, smooth: 50, dead: 20, accel: 50, flags: 40, freeze: 12, scroll: 50, prec: 30, actI: 1, actM: 2, actR: 3, gL: 2, gR: 4, gU: 6, gD: 7, gCW: 1, gCCW: 9, gKnock: 3 };
+  const KEYS = ['ver', 'speed', 'smooth', 'dead', 'accel', 'flags', 'freeze', 'scroll', 'prec', 'actI', 'actM', 'actR', 'gL', 'gR', 'gU', 'gD', 'gCW', 'gCCW', 'gKnock', 'cSens', 'cSmooth'];
+  const DEF = { ver: 3, speed: 50, smooth: 50, dead: 20, accel: 50, flags: 40, freeze: 12, scroll: 50, prec: 30, actI: 1, actM: 2, actR: 3, gL: 2, gR: 4, gU: 6, gD: 7, gCW: 1, gCCW: 9, gKnock: 3, cSens: 50, cSmooth: 50 };
   const PROFILES = {
     normal: { ...DEF },
     youtube: { ...DEF, speed: 45, smooth: 62, scroll: 60, gL: 5, gR: 4 },
@@ -1371,18 +1376,24 @@ if (params.has('debug')) window.__ta = {
   };
   const SLIDERS = [['speed', 'Cursor speed', 0, 100, v => v], ['smooth', 'Smoothing', 0, 100, v => v], ['dead', 'Dead zone', 0, 60, v => (v / 10).toFixed(1) + '°/s'],
     ['accel', 'Acceleration', 0, 100, v => v], ['scroll', 'Scroll speed', 0, 100, v => v], ['prec', 'Precision speed', 10, 100, v => v + '%'], ['freeze', 'Click pe cursor ruke', 0, 30, v => v * 10 + 'ms']];
+  const CSLIDERS = [['cSens', 'Steering sensitivity', 0, 100, v => (0.6 + v * 0.02).toFixed(1) + 'x'], ['cSmooth', 'Steering smoothing', 0, 100, v => v]];
+  const CFLAGS = [[64, 'Haath aage-peeche bhi (joystick upar-neeche)'], [128, 'Steering ulta']];
   const FLAGS = [[1, 'Left/right ulta'], [2, 'Upar/neeche ulta'], [4, 'Hatheli upar = cursor ruke (clutch)'], [8, 'Scroll ke baad page phisle'], [32, 'Volume knob (beech pakad ke kalai ghumao)'], [16, 'Knob ulta']];
   const GACTS = ['Kuch nahi', 'Home', 'Back', 'Play / Pause', 'Agla video / gaana', 'Pichhla', 'Volume +', 'Volume -', 'Mute', 'Search / Assistant', 'Game ↔ Mouse mode'];
   const GESTS = [['gL', 'Shape: left ←'], ['gR', 'Shape: right →'], ['gU', 'Shape: upar ↑'], ['gD', 'Shape: neeche ↓'], ['gCW', 'Shape: gol ↻'], ['gCCW', 'Shape: ulta gol ↺'], ['gKnock', 'Do baar thapthapao']];
   const GNAME = ['', 'left ←', 'right →', 'upar ↑', 'neeche ↓', 'gol ↻', 'ulta gol ↺', 'do baar thapthapaya', 'volume +', 'volume -'];
   const ACTS = ['Kuch nahi', 'Click / drag', 'Back + pakad ke scroll', 'Tap: Home · 2 tap: Play · 3 tap: speed · pakad: precision', 'Right click', 'Middle click'];
   const FINGERS = [['actI', 'Angootha + pehli'], ['actM', 'Angootha + beech'], ['actR', 'Angootha + teesri']];
-  let dev = null, cCfg = null, cLive = null, cCmd = null, cfgNow = { ...DEF, ...(LS.get('studioCfg', {})), ver: 2 }, lastG = -1, live = null, seq = 1, q = Promise.resolve(), pingS = {}, pings = [];
+  let dev = null, cCfg = null, cLive = null, cCmd = null, cfgNow = { ...DEF, ...(LS.get('studioCfg', {})), ver: 3 }, lastG = -1, live = null, seq = 1, q = Promise.resolve(), pingS = {}, pings = [];
   const el = id => document.getElementById(id), stat = t => { el('stStat').textContent = t; };
   const run = fn => (q = q.then(fn).catch(e => { console.warn(e); stat('Galti: ' + (e.message || e)); }));   // GATT kaam ek ek karke
 
   function buildUI() {
     el('stSliders').innerHTML = SLIDERS.map(([k, l, a, b]) => `<label class="stSl"><span>${l}</span><input type="range" min="${a}" max="${b}" data-k="${k}"><b id="stv_${k}"></b></label>`).join('');
+    el('stCSl').innerHTML = CSLIDERS.map(([k, l, a, b]) => `<label class="stSl"><span>${l}</span><input type="range" min="${a}" max="${b}" data-k="${k}"><b id="stv_${k}"></b></label>`).join('');
+    el('stCFl').innerHTML = CFLAGS.map(([bit, l]) => `<label class="stChk"><input type="checkbox" data-bit="${bit}"> ${l}</label>`).join('');
+    el('stCSl').querySelectorAll('input').forEach(i => i.oninput = () => { cfgNow[i.dataset.k] = +i.value; show(); push(); });
+    el('stCFl').querySelectorAll('input').forEach(i => i.onchange = () => { const b = +i.dataset.bit; cfgNow.flags = i.checked ? cfgNow.flags | b : cfgNow.flags & ~b; push(); });
     el('stFlags').innerHTML = FLAGS.map(([bit, l]) => `<label class="stChk"><input type="checkbox" data-bit="${bit}"> ${l}</label>`).join('');
     el('stActs').innerHTML = FINGERS.map(([k, l]) => `<label class="stAct"><span>${l}</span><select data-a="${k}">${ACTS.map((t, i) => `<option value="${i}">${t}</option>`).join('')}</select></label>`).join('');
     el('stGests').innerHTML = GESTS.map(([k, l]) => `<label class="stAct"><span>${l}</span><select data-a="${k}">${GACTS.map((t, i) => `<option value="${i}">${t}</option>`).join('')}</select></label>`).join('');
@@ -1395,6 +1406,8 @@ if (params.has('debug')) window.__ta = {
   function show() {
     for (const [k, , , , f] of SLIDERS) { const i = el('stSliders').querySelector(`[data-k="${k}"]`); i.value = cfgNow[k]; el('stv_' + k).textContent = f(cfgNow[k]); }
     el('stFlags').querySelectorAll('input').forEach(i => { i.checked = !!(cfgNow.flags & +i.dataset.bit); });
+    for (const [k, , , , f] of CSLIDERS) { const i = el('stCSl').querySelector(`[data-k="${k}"]`); i.value = cfgNow[k] ?? DEF[k]; el('stv_' + k).textContent = f(cfgNow[k] ?? DEF[k]); }
+    el('stCFl').querySelectorAll('input').forEach(i => { i.checked = !!(cfgNow.flags & +i.dataset.bit); });
     el('stActs').querySelectorAll('select').forEach(s => { s.value = cfgNow[s.dataset.a]; });
     el('stGests').querySelectorAll('select').forEach(s => { s.value = cfgNow[s.dataset.a] ?? DEF[s.dataset.a]; });
     const pr = LS.get('studioProf', ''); document.querySelectorAll('[data-prof]').forEach(b => b.classList.toggle('on', b.dataset.prof === pr));
@@ -1404,7 +1417,7 @@ if (params.has('debug')) window.__ta = {
     LS.set('studioCfg', cfgNow);
     clearTimeout(pushT); pushT = setTimeout(() => {
       if (!cCfg) { stat('Settings yahan save hain — glove jodne pe bhej denge'); return; }
-      const b = new Uint8Array(KEYS.map(k => (cfgNow[k] ?? DEF[k]) & 255)); b[0] = 2;
+      const b = new Uint8Array(KEYS.map(k => (cfgNow[k] ?? DEF[k]) & 255)); b[0] = 3;
       run(() => cCfg.writeValue(b)).then(() => stat('Glove mein save ho gaya ✓'));
     }, now ? 0 : 250);
   }
@@ -1422,8 +1435,8 @@ if (params.has('debug')) window.__ta = {
       await cLive.startNotifications(); cLive.addEventListener('characteristicvaluechanged', e => onLive(e.target.value));
       await cCmd.startNotifications(); cCmd.addEventListener('characteristicvaluechanged', e => onCmd(e.target.value));
       const v = await cCfg.readValue();
-      if (v.byteLength === 19 && v.getUint8(0) === 2) { KEYS.forEach((k, i) => { cfgNow[k] = v.getUint8(i); }); LS.set('studioCfg', cfgNow); show(); }
-      else if (v.byteLength !== 19) stat('Glove mein purana code hai — naya TiltGlove.ino upload karo');
+      if (v.byteLength === 21 && v.getUint8(0) === 3) { KEYS.forEach((k, i) => { cfgNow[k] = v.getUint8(i); }); LS.set('studioCfg', cfgNow); show(); }
+      else if (v.byteLength !== 21) stat('Glove mein purana code hai — naya TiltGlove.ino upload karo');
       stat('Juda hai ✓ — settings badlo, turant glove mein jayengi'); el('stConn').textContent = 'Juda ✓';
     } catch (e) {
       if (e && e.name === 'NotFoundError') stat('Koi glove nahi chuna. Glove chalu hai? (Version 6 code chahiye)');

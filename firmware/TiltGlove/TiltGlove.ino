@@ -203,11 +203,12 @@ static const uint8_t HID_DESC[] = {
 };
 const uint16_t KEY_BACK = 0x0224, KEY_HOME = 0x0223, KEY_PLAY = 0x00CD;
 // ---- Glove Studio settings (game ke "Glove Studio" page se Bluetooth pe badalti hain, board mein save) ----
-struct Cfg { uint8_t ver, speed, smooth, dead, accel, flags, freeze, scroll, prec, actI, actM, actR, gL, gR, gU, gD, gCW, gCCW, gKnock; };
-// flags: bit0 X ulta, bit1 Y ulta, bit2 hatheli upar = cursor ruke (clutch), bit3 scroll phisle (inertia), bit4 volume knob ulta, bit5 volume knob on
+struct Cfg { uint8_t ver, speed, smooth, dead, accel, flags, freeze, scroll, prec, actI, actM, actR, gL, gR, gU, gD, gCW, gCCW, gKnock, cSens, cSmooth; };
+// flags: bit0 X ulta, bit1 Y ulta, bit2 hatheli upar = cursor ruke (clutch), bit3 scroll phisle (inertia), bit4 volume knob ulta, bit5 volume knob on,
+//        bit6 controller: haath aage-peeche bhi (joystick Y), bit7 controller: steering ulta
 // gestures (g*): 0 kuch nahi, 1 Home, 2 Back, 3 Play/Pause, 4 Agla, 5 Pichhla, 6 Volume+, 7 Volume-, 8 Mute, 9 Search/Assistant, 10 mode badlo
 // actions: 0 kuch nahi, 1 click/drag, 2 BACK + pakad ke scroll, 3 taps (Home/Play/speed) + pakad ke precision, 4 right click, 5 middle click
-const Cfg CFG_DEF = {2, 50, 50, 20, 50, 0x28, 12, 50, 30, 1, 2, 3, 2, 4, 6, 7, 1, 9, 3};
+const Cfg CFG_DEF = {3, 50, 50, 20, 50, 0x28, 12, 50, 30, 1, 2, 3, 2, 4, 6, 7, 1, 9, 3, 50, 50};
 const uint16_t GUSE[] = {0, 0x0223, 0x0224, 0x00CD, 0x00B5, 0x00B6, 0x00E9, 0x00EA, 0x00E2, 0x0221, 0};
 uint8_t lastGest = 0, gestCount = 0;
 float lastAmag = 1, lastAcc[3] = {0, 0, 1}, calUp[3] = {0, 0, 1};
@@ -246,7 +247,7 @@ void setMode(uint8_t m) {           // 0 game, 1 mouse, 2 touch (Glove Touch app
 void switchMode() { setMode(MODE == 0 ? 1 : MODE == 1 ? 3 : 0); }   // gesture: game -> mouse -> controller -> game (touch se -> game)
 
 void hidBegin() {
-  if (prefs.getBytes("cfg", &cfg, sizeof(cfg)) != sizeof(cfg) || cfg.ver != 2) cfg = CFG_DEF;
+  if (prefs.getBytes("cfg", &cfg, sizeof(cfg)) != sizeof(cfg) || cfg.ver != 3) cfg = CFG_DEF;
   NimBLEDevice::init("Tilt Glove 2");
   NimBLEDevice::setSecurityAuth(true, false, false);          // bonding: ek baar pair, phir hamesha khud jude
   NimBLEDevice::setSecurityIOCap(BLE_HS_IO_NO_INPUT_OUTPUT);
@@ -528,7 +529,7 @@ void studioTick(unsigned long now) {
   if (!cfgChr) return;
   static uint8_t lastCmd[2] = {0, 0}; static unsigned long liveT = 0, advT = 0;
   NimBLEAttValue v = cfgChr->getValue();
-  if (v.length() == sizeof(Cfg) && memcmp(v.data(), &cfg, sizeof(Cfg)) != 0 && v.data()[0] == 2) {
+  if (v.length() == sizeof(Cfg) && memcmp(v.data(), &cfg, sizeof(Cfg)) != 0 && v.data()[0] == 3) {
     memcpy(&cfg, v.data(), sizeof(Cfg)); prefs.putBytes("cfg", &cfg, sizeof(cfg)); Serial.println("Glove Studio: nayi settings save");
   }
   NimBLEAttValue c = cmdChr->getValue();
@@ -676,24 +677,28 @@ void loop() {
         w = q0 * a0 - q1 * a1 - q2 * a2 - q3 * a3; x = q0 * a1 + q1 * a0 + q2 * a3 - q3 * a2;
         y = q0 * a2 - q1 * a3 + q2 * a0 + q3 * a1; z = q0 * a3 + q1 * a2 - q2 * a1 + q3 * a0;
       }
-      if (MODE == 3) {                               // ---- CONTROLLER: haath ka jhukav = left joystick, ungliyan = A / B / X ----
-        static unsigned long ringT = 0;
+      if (MODE == 3) {                               // ---- CONTROLLER: Tilt Arcade racing jaisa feel ----
+        static unsigned long ringT = 0, ctlT = 0; static float fSx = 0, fSy = 0;
+        float cdt = ctlT ? constrain((now - ctlT) / 1000.0f, 0.001f, 0.1f) : 0.015f; ctlT = now;
         if (digitalRead(PIN_RING) == LOW) { if (!ringT) ringT = now; else if (now - ringT > 1500) { ctlZero = true; ringT = now + 100000UL; } } else ringT = 0;   // teesri 1.5 sec = center
-        if (ctlZero) { ctlQ0[0] = w; ctlQ0[1] = x; ctlQ0[2] = y; ctlQ0[3] = z; ctlZero = false; }
-        // d = q0* x q  (haath ke apne frame mein ghumaav)
+        // center: haath shaant hote hi pakdo (mode badalte waqt haath hil raha ho to galat center na bane)
+        if (ctlZero && lastRate < 20 && !(digitalRead(PIN_INDEX) == LOW && digitalRead(PIN_MIDDLE) == LOW)) { ctlQ0[0] = w; ctlQ0[1] = x; ctlQ0[2] = y; ctlQ0[3] = z; ctlZero = false; fSx = fSy = 0; ledBlinks(1, 60); }
         float a0 = ctlQ0[0], a1 = -ctlQ0[1], a2 = -ctlQ0[2], a3 = -ctlQ0[3];
         float dw = a0 * w - a1 * x - a2 * y - a3 * z, dx = a0 * x + a1 * w + a2 * z - a3 * y, dy = a0 * y - a1 * z + a2 * w + a3 * x, dz = a0 * z + a1 * y - a2 * x + a3 * w;
-        float fz = 2 * (dy * dz + dw * dx);           // ungliyon (Y) ka upar wala hissa
-        float sz = 2 * (dx * dz - dw * dy);           // side (X) ka upar wala hissa
+        float fz = 2 * (dy * dz + dw * dx), sz = 2 * (dx * dz - dw * dy);
         float pitch = asinf(constrain(fz, -1.0f, 1.0f)), roll = -asinf(constrain(sz, -1.0f, 1.0f));
-        auto stick = [](float a) { const float dz = 0.07f, full = 0.6f; float m = fabsf(a); if (m < dz) return 0.0f; float t = constrain((m - dz) / (full - dz), 0.0f, 1.0f); return a < 0 ? -t : t; };
-        float sx = stick(roll), sy = stick(pitch);   // haath aage jhukao (pitch -) = joystick aage (Y kam = upar)
+        // game jaisa: 3 degree dead zone, ~35 degree pe poora, beech mein makkhan jaisa curve, halka filter
+        const float sens = 0.6f + cfg.cSens * 0.02f, rate = 30.0f - cfg.cSmooth * 0.24f;
+        auto shape = [](float a) { const float dz = 0.055f, full = 0.62f; float m = fabsf(a); if (m < dz) return 0.0f; float t = constrain((m - dz) / (full - dz), 0.0f, 1.0f); t = 0.55f * t + 0.45f * t * t * t; return a < 0 ? -t : t; };
+        const float k = 1 - expf(-cdt * rate);
+        fSx += (shape(roll * sens) * ((cfg.flags & 128) ? -1.0f : 1.0f) - fSx) * k;
+        fSy += (((cfg.flags & 64) ? shape(pitch * sens) : 0.0f) - fSy) * k;   // default: sirf steering (racing)
         uint8_t b = 0;
-        if (digitalRead(PIN_INDEX) == LOW) b |= 1;     // A
-        if (digitalRead(PIN_MIDDLE) == LOW) b |= 2;    // B
-        if (now < swingUntil) b |= 4;                  // C (swing)
+        if (digitalRead(PIN_INDEX) == LOW) b |= 1;     // A  = nitro (Asphalt)
+        if (digitalRead(PIN_MIDDLE) == LOW) b |= 2;    // B  = brake / drift
+        if (now < swingUntil) b |= 4;                  // C  (swing)
         if (digitalRead(PIN_RING) == LOW && ringT && now - ringT < 1500) b |= 8;   // X
-        padSend(b, (int16_t)(16383 + sx * 16383), (int16_t)(16383 + sy * 16383), 16383, 16383);
+        padSend(b, (int16_t)(16383 + fSx * 16383), (int16_t)(16383 + fSy * 16383), 16383, 16383);
         ledOn((now % 2000) > 120 && ((now % 2000) < 240 || (now % 2000) > 360));
         return;
       }

@@ -76,6 +76,7 @@ public class GloveTouchService extends AccessibilityService {
     View fab, menu, editRoot;
     TextView fabTxt;
     int seq = 1;
+    volatile int gloveMode = -1; int prevMode = 0;
     int sw, sh;
 
     @Override public void onServiceConnected() {
@@ -91,14 +92,14 @@ public class GloveTouchService extends AccessibilityService {
         if (e.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || e.getPackageName() == null) return;
         String p = e.getPackageName().toString();
         if (p.equals(getPackageName()) || p.startsWith("com.android.systemui") || p.contains("inputmethod") || p.contains("keyboard") || editing) return;
-        if (!p.equals(pkg)) { releaseAll(); pkg = p; loadLayout(); updateFab(); }
+        if (!p.equals(pkg)) { releaseAll(); pkg = p; loadLayout(); updateFab(); syncMode(); }
     }
 
     @Override public void onInterrupt() {}
 
     @Override public void onDestroy() {
         inst = null;
-        sendCmd(6);                                            // glove wapas GAME mode
+        if (gloveMode == 2) sendCmd(prevMode == 1 ? 7 : prevMode == 3 ? 10 : 6);   // glove ko pehle wale mode mein wapas
         h.postDelayed(() -> { try { if (gatt != null) gatt.close(); } catch (Exception ignored) {} }, 300);
         removeView(fab); removeView(menu); removeView(editRoot);
         super.onDestroy();
@@ -147,7 +148,7 @@ public class GloveTouchService extends AccessibilityService {
             connected = true;
             h.post(() -> updateFab());
         }
-        @Override public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor d, int status) { sendCmd(9); }   // glove: TOUCH mode
+        @Override public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor d, int status) { h.postDelayed(GloveTouchService.this::syncMode, 300); }
         @Override public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c) { onLive(c.getValue()); }
         @Override public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c, byte[] v) { onLive(v); }
     };
@@ -162,7 +163,7 @@ public class GloveTouchService extends AccessibilityService {
 
     void onLive(byte[] v) {
         if (v == null || v.length < 12) return;
-        final int f = v[1] & 0xFF; final float r = (v[3] & 0xFF) * 4f;
+        final int f = v[1] & 0xFF; final float r = (v[3] & 0xFF) * 4f; gloveMode = v[0] & 0xFF;
         final float[] nq = new float[4];
         for (int k = 0; k < 4; k++) nq[k] = (short) ((v[4 + 2 * k] & 0xFF) | (v[5 + 2 * k] << 8)) / 16384f;
         h.post(() -> { fingers = f; rate = r; q = nq; if (q0 == null) q0 = nq.clone(); process(); });
@@ -175,6 +176,14 @@ public class GloveTouchService extends AccessibilityService {
         return new float[]{x + q[0] * tx + (q[2] * tz - q[3] * ty), y + q[0] * ty + (q[3] * tx - q[1] * tz), z + q[0] * tz + (q[1] * ty - q[2] * tx)};
     }
     void center() { q0 = q.clone(); toast("Haath center ✓"); }
+
+    /** Glove ko TOUCH mode tabhi, jab is game ka layout bana ho aur control ON ho. Warna glove apne mode mein (game / mouse / controller). */
+    void syncMode() {
+        if (!connected || gloveMode < 0) return;
+        boolean want = enabled && !editing && !marks.isEmpty();
+        if (want && gloveMode != 2) { prevMode = gloveMode; sendCmd(9); }
+        else if (!want && gloveMode == 2) sendCmd(prevMode == 1 ? 7 : prevMode == 3 ? 10 : 6);
+    }
 
     boolean trig(int t) {
         float th = 0.30f;                                      // ~17 degree
@@ -343,7 +352,7 @@ public class GloveTouchService extends AccessibilityService {
         TextView t = new TextView(this); t.setTextColor(Color.WHITE); t.setTextSize(13);
         t.setText((connected ? "Glove juda ✓" : "Glove jod rahe hain…") + "\nApp: " + pkg + "\nButtons: " + marks.size());
         l.addView(t);
-        l.addView(btn(enabled ? "Glove control: ON (band karo)" : "Glove control: OFF (chalu karo)", v -> { enabled = !enabled; releaseAll(); updateFab(); toggleMenu(0, 0); }));
+        l.addView(btn(enabled ? "Glove control: ON (band karo)" : "Glove control: OFF (chalu karo)", v -> { enabled = !enabled; releaseAll(); updateFab(); syncMode(); toggleMenu(0, 0); }));
         l.addView(btn("Is game ke buttons set karo", v -> { toggleMenu(0, 0); openEditor(); }));
         l.addView(btn("Haath center karo", v -> { center(); toggleMenu(0, 0); }));
         l.addView(btn("Glove dobara jodo", v -> { try { if (gatt != null) gatt.disconnect(); } catch (Exception ignored) {} connected = false; updateFab(); h.postDelayed(this::connectGlove, 800); toggleMenu(0, 0); }));
@@ -420,7 +429,7 @@ public class GloveTouchService extends AccessibilityService {
     }
     void closeEditor() {
         saveLayout(); editing = false; removeView(editRoot); editRoot = null; edFrame = null; sel = null;
-        updateFab(); center();
+        updateFab(); center(); syncMode();
         toast("Layout save ✓ (" + pkg + ")");
     }
 }
