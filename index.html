@@ -1029,7 +1029,7 @@ function footCalTick(pl) {
   return '3/3 · Seedhe aao, phir RIGHT side (daayein) kadam lo — wazan right pe daal ke ruko';
 }
 // v3: glove v6+ ka data frame alag hai, isliye purani 'haath set' setting nahi chalegi (wahi galat disha ki wajah thi)
-let gEul, gD, gTmp, gT2, gMount = LS.get('gloveMount3', null);
+let gEul, gD, gTmp, gT2, gMount = LS.get('gloveMount4', null);
 function gInit() { if (!gEul) { gEul = new THREE.Euler(); gD = new THREE.Quaternion(); gTmp = new THREE.Quaternion(); gT2 = new THREE.Quaternion(); } }
 /* Sensor ka "aage" kidhar hai ye pata nahi hota (bina compass ke). Isliye ek baar seekhte hain:
    haath aage (pose A) -> haath upar (pose B). Us ghumaav ki axis = game ka X axis. Isse sensor ki fitting (mount) mil jaati hai,
@@ -1077,7 +1077,7 @@ function gloveCalTick() {
         const ax = R.x / sn, ay = R.y / sn, az = R.z / sn;
         if (Math.abs(ay) > 0.6) { GCAL.err = 'Haath side mein mat ghumao, seedha UPAR uthao'; GCAL.t2 = 0; GCAL.step = 1; GCAL.t = now; return GCAL; }
         const psi = -Math.atan2(-az, ax), Y = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), psi);
-        gMount = Y.multiply(GCAL.qa).toArray(); LS.set('gloveMount3', gMount);
+        gMount = Y.multiply(GCAL.qa).toArray(); LS.set('gloveMount4', gMount);
         gloveRecenter(p, GCAL.qa); GCAL.step = 0; GCAL.done = now; SFX.win();
       }
     } else GCAL.t2 = 0;
@@ -1440,6 +1440,7 @@ if (params.has('debug')) window.__ta = {
       if (v.byteLength === 21 && v.getUint8(0) === 3) { KEYS.forEach((k, i) => { cfgNow[k] = v.getUint8(i); }); LS.set('studioCfg', cfgNow); show(); }
       else if (v.byteLength !== 21) stat('Glove mein purana code hai — naya TiltGlove.ino upload karo');
       stat('Juda hai ✓ — settings badlo, turant glove mein jayengi'); el('stConn').textContent = 'Juda ✓';
+      cmd(12); clearInterval(window.__stLive); window.__stLive = setInterval(() => { if (cCmd) cmd(12); else clearInterval(window.__stLive); }, 10000);   // glove: live data bhejo
     } catch (e) {
       if (e && e.name === 'NotFoundError') stat('Koi glove nahi chuna. Glove chalu hai? (Version 6 code chahiye)');
       else if (e && /service/i.test(e.message || '')) stat('Glove mein purana code hai — naya TiltGlove.ino (v6) upload karo');
@@ -1499,7 +1500,7 @@ if (params.has('debug')) window.__ta = {
     el('stModeG').onclick = () => cmd(6); el('stModeM').onclick = () => cmd(7);
     el('stModeC').onclick = () => { cmd(10); stat('Controller mode: haath aaram se seedha rakho (wahi center). Ab Asphalt / GTA jaisa game kholo — haath jhukao = joystick, pehli = A, beech = B, teesri = X'); };
     el('stGyro').onclick = () => { cmd(1); stat('Glove ko 2 sec bilkul shaant rakho…'); };
-    el('stMcal').onclick = () => { try { gMount = null; LS.set('gloveMount3', null); } catch (e) {} cmd(2); stat('1) LED do-do blink: haath AAGE seedha, hatheli NEECHE, ruko · 2) dheere blink: haath seedha UPAR uthao, ruko · LED 1 sec jale = ho gaya'); };
+    el('stMcal').onclick = () => { try { gMount = null; LS.set('gloveMount4', null); } catch (e) {} cmd(2); stat('1) LED do-do blink: haath AAGE seedha, hatheli NEECHE, ruko · 2) dheere blink: haath seedha UPAR uthao, ruko · LED 1 sec jale = ho gaya'); };
     el('stPing').onclick = pingTest;
     el('stReset').onclick = () => { cfgNow = { ...DEF }; LS.set('studioProf', 'normal'); show(); cmd(4); };
   };

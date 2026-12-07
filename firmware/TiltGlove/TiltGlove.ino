@@ -1,5 +1,5 @@
 /*
-  Tilt Arcade — Gesture Glove  (version 5: game + AIR MOUSE, ek hi Bluetooth device)
+  Tilt Arcade — Gesture Glove  (version 7: GAME mode = v4 jaisa makkhan + mouse, controller, Studio)
   Board  : ESP32-C3 SuperMini  (Arduino IDE: "ESP32C3 Dev Module", USB CDC On Boot = Enabled)
   Library: "ESP32-BLE-Gamepad" (lemmingDev) + "NimBLE-Arduino" (h2zero) — Library Manager se
 
@@ -315,7 +315,7 @@ void padSend(uint8_t btns, int16_t x, int16_t y, int16_t z, int16_t rz) {
   static int16_t px = 0, py = 0, pz = 0, prz = 0; static uint8_t pb = 255; static unsigned long pt = 0;
   unsigned long nt = millis();
   // sirf badlaav pe bhejo (ya har 100 ms) — Bluetooth ki line jam na ho, warna der badhti jaati hai
-  if (btns == pb && abs(x - px) < 40 && abs(y - py) < 40 && abs(z - pz) < 40 && abs(rz - prz) < 40 && nt - pt < 100) return;
+  if (MODE != 0 && btns == pb && abs(x - px) < 40 && abs(y - py) < 40 && abs(z - pz) < 40 && abs(rz - prz) < 40 && nt - pt < 100) return;
   pb = btns; px = x; py = y; pz = z; prz = rz; pt = nt;
   padRep[0] = btns & 0x0F;
   padRep[1] = x & 0xFF; padRep[2] = x >> 8; padRep[3] = y & 0xFF; padRep[4] = y >> 8;
@@ -344,6 +344,7 @@ void mouseCalStart() { calStep = 1; calT = millis(); calStill = 0; Serial.printl
 void mouseCalTick(unsigned long now, float rate) {
   bool still = rate < 12.0f;       // haath hawa mein thoda kaanpta hai — itna chalega
   if (calStep == 1) {
+    if (now - calT > 20000) { calStep = 0; Serial.println("Glove set: time khatam (haath shaant nahi hua) — purani setting chalegi"); return; }
     { unsigned long ph = now % 900; ledOn(ph < 90 || (ph > 180 && ph < 270)); }   // do-do blink = 'haath aage seedha, ruko'
     if (!still) calStill = now; else if (!calStill) calStill = now;
     else if (now - calStill > 1000) { calQ[0] = q0; calQ[1] = q1; calQ[2] = q2; calQ[3] = q3; { float n = sqrtf(lastAcc[0] * lastAcc[0] + lastAcc[1] * lastAcc[1] + lastAcc[2] * lastAcc[2]); if (n > 0.5f) for (int k = 0; k < 3; k++) calUp[k] = lastAcc[k] / n; } calStep = 2; calStill = 0; Serial.println("Ab haath UPAR uthao aur ruko"); }
@@ -542,6 +543,7 @@ void mouseLoop(unsigned long now, float dt) {
 }
 
 // ---- Glove Studio: settings likho / live haath bhejo / ping ----
+unsigned long liveUntil = 0;
 void studioTick(unsigned long now) {
   if (!cfgChr) return;
   static uint8_t lastCmd[2] = {0, 0}; static unsigned long liveT = 0, advT = 0;
@@ -564,9 +566,10 @@ void studioTick(unsigned long now) {
       case 9: if (MODE != 2) setMode(2); break;
       case 10: if (MODE != 3) setMode(3); break;
       case 11: ctlZero = true; break;
+      case 12: liveUntil = now + 25000; break;          // Studio / Glove Touch: 'live data bhejo' (har 10 sec dobara)
     }
   }
-  if (now - liveT >= (MODE == 2 ? 20 : 40) && hidConnected()) {   // 25 baar/sec (touch mode: 50): live haath
+  if (now - liveT >= (MODE == 2 ? 20 : 40) && hidConnected() && (now < liveUntil || MODE == 2)) {   // sirf jab Studio / Glove Touch maange
     liveT = now;
     uint8_t b[14]; b[0] = MODE; b[12] = lastGest; b[13] = gestCount;
     b[1] = (digitalRead(PIN_INDEX) == LOW ? 1 : 0) | (digitalRead(PIN_MIDDLE) == LOW ? 2 : 0) | (digitalRead(PIN_RING) == LOW ? 4 : 0) | (now - footAt < 500 ? 8 : 0);
@@ -583,16 +586,9 @@ void studioTick(unsigned long now) {
     NimBLEAdvertising *adv = NimBLEDevice::getAdvertising();
     int n = mSrv->getConnectedCount();
     if (n > 0 && lastN == 0) { connStart = now; paramsDone = false; }
-    if (n > 0 && !paramsDone && now - connStart > 1500) {   // tablet se tez connection maango (7.5-15 ms)
-      paramsDone = true;
-#ifdef NIMBLE_V2
-      mSrv->updateConnParams(mSrv->getPeerInfo(0).getConnHandle(), 6, 12, 0, 300);
-#else
-      { std::vector<uint16_t> pd = mSrv->getPeerDevices(); if (!pd.empty()) mSrv->updateConnParams(pd[0], 6, 12, 0, 300); }
-#endif
-    }
+    (void)paramsDone;
     if (n > 0) {
-      bool want = n == 1 && now - connStart < 30000;
+      bool want = MODE != 0 && n == 1 && now - connStart < 30000;
       if (want && !adv->isAdvertising()) { adv->setMinInterval(640); adv->setMaxInterval(800); adv->start(); }
       else if (!want && adv->isAdvertising()) adv->stop();
     } else if (lastN > 0) { adv->stop(); adv->setMinInterval(32); adv->setMaxInterval(48); adv->start(); }   // toota: tez advertise = turant jude
@@ -705,7 +701,7 @@ void loop() {
     if (MODE == 2) { if (hidConnected()) ledOn((now % 1500) < 1300 || (now % 1500) > 1400); else ledOn((now / 500) % 2); }
     else if (hidConnected()) {
       float w = q0, x = q1, y = q2, z = q3;
-      if (mntOk) {                                   // haath ke frame mein bhejo: game ko kuch set nahi karna padta
+      if (mntOk && MODE == 3) {                      // haath ka frame sirf CONTROLLER ke liye; GAME mode = v4 jaisa asli sensor data
         const float a0 = qM[0], a1 = qM[1], a2 = qM[2], a3 = qM[3];
         w = q0 * a0 - q1 * a1 - q2 * a2 - q3 * a3; x = q0 * a1 + q1 * a0 + q2 * a3 - q3 * a2;
         y = q0 * a2 - q1 * a3 + q2 * a0 + q3 * a1; z = q0 * a3 + q1 * a2 - q2 * a1 + q3 * a0;

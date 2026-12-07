@@ -91,7 +91,8 @@ public class GloveTouchService extends AccessibilityService {
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
         if (e.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || e.getPackageName() == null) return;
         String p = e.getPackageName().toString();
-        if (p.equals(getPackageName()) || p.startsWith("com.android.systemui") || p.contains("inputmethod") || p.contains("keyboard") || editing) return;
+        // Tilt Arcade khud (Chrome mein chalta hai) = glove apne GAME mode mein hi rahe, Glove Touch beech mein na aaye
+        if (p.equals(getPackageName()) || p.equals("com.android.chrome") || p.startsWith("com.android.systemui") || p.contains("inputmethod") || p.contains("keyboard") || editing) { if (!editing && !p.equals(pkg) && (p.equals("com.android.chrome") || p.equals(getPackageName()))) { releaseAll(); pkg = p; marks.clear(); updateFab(); syncMode(); } return; }
         if (!p.equals(pkg)) { releaseAll(); pkg = p; loadLayout(); updateFab(); syncMode(); }
     }
 
@@ -122,6 +123,7 @@ public class GloveTouchService extends AccessibilityService {
         } catch (SecurityException se) { toast("Glove Touch app kholo aur Bluetooth permission do"); }
         catch (Exception ex) { retryLater(); }
     }
+    final Runnable keepAlive = new Runnable() { @Override public void run() { if (inst == null || !connected) return; sendCmd(12); h.postDelayed(this, 10000); } };   // glove: live data bhejte raho
     void retryLater() { h.postDelayed(() -> { if (inst != null && !connected) connectGlove(); }, 4000); }
 
     final BluetoothGattCallback cb = new BluetoothGattCallback() {
@@ -148,7 +150,7 @@ public class GloveTouchService extends AccessibilityService {
             connected = true;
             h.post(() -> updateFab());
         }
-        @Override public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor d, int status) { h.postDelayed(GloveTouchService.this::syncMode, 300); }
+        @Override public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor d, int status) { h.postDelayed(GloveTouchService.this::syncMode, 300); h.postDelayed(keepAlive, 700); }
         @Override public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c) { onLive(c.getValue()); }
         @Override public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c, byte[] v) { onLive(v); }
     };
