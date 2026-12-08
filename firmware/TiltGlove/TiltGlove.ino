@@ -700,7 +700,7 @@ void loop() {
     if (conn) { connAt = now; Serial.printf(">>> Bluetooth JUDA  (board chalu hue %lu sec)\n", now / 1000); }
     else Serial.printf(">>> Bluetooth TOOTA (%lu sec tak juda raha) - board restart nahi hua, matlab signal/door ki dikkat\n", (now - connAt) / 1000);
   }
-  if (now - lastSend >= (MODE == 3 ? 8 : 10)) {   // 100-125 baar per second (kam der)
+  if (now - lastSend >= 15) {                 // ~66 baar per second (v7 jaisa — isse tez bhejne pe Bluetooth toot raha tha)
     lastSend = now;
     if (MODE == 2) { if (hidConnected()) ledOn((now % 1500) < 1300 || (now % 1500) > 1400); else ledOn((now / 500) % 2); }
     else if (hidConnected()) {
