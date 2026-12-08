@@ -21,10 +21,8 @@
   Angootha se PEHLI + BEECH wali dono ungli ek saath 2 sec chhuo = mode turant badlo (restart nahi, Bluetooth juda rehta hai)
    GAME mode  : gamepad (upar wala sab)       LED: lagatar jalti
    MOUSE mode : poore phone / tablet pe cursor   LED: jalti + har 2 sec chhota blink
-   CONTROLLER : bahar ke games (Asphalt, GTA, Minecraft...) — hatheli seedhi = steering seedha, kalai jhukao = joystick,
-                pehli = A, beech = B, swing = C, teesri 1 tap = X, teesri 1.5 sec = "yahi mera seedha" (save),
-                teesri 2 tap (doosra pakde raho) = CLUTCH: steering wahin ruka, haath aaram se lao, chhodo = wahin se aage
-                LED: jalti + har 2 sec do chhote blink (clutch ke time tez blink)
+   CONTROLLER : bahar ke games (Asphalt, GTA, Minecraft...) — haath jhukao = joystick, pehli = A, beech = B, teesri = X,
+                swing = C, teesri 1.5 sec = haath center.   LED: jalti + har 2 sec do chhote blink
    Gesture se mode ka chakkar: GAME -> MOUSE -> CONTROLLER -> GAME
    Dono ek hi device "Tilt Glove 2" hai — sirf EK BAAR pair karo, phir band-chalu karne pe khud judta hai.
        haath ghumao        = cursor chalao
@@ -215,8 +213,7 @@ const uint16_t GUSE[] = {0, 0x0223, 0x0224, 0x00CD, 0x00B5, 0x00B6, 0x00E9, 0x00
 uint8_t lastGest = 0, gestCount = 0;
 float lastAmag = 1, lastAcc[3] = {0, 0, 1}, calUp[3] = {0, 0, 1};
 float qM[4] = {1, 0, 0, 0}; bool mntOk = false;
-float ctlQ0[4] = {1, 0, 0, 0}; bool ctlZero = true;
-float ctlOff[2] = {0, 0};                               // CONTROLLER: aapka 'seedha' pose (teesri 1.5 sec se set, save rehta hai)      // CONTROLLER mode: haath ka 'seedha' pose      // sensor -> haath ki fitting (ek baar 'Glove set', glove mein hi save)
+float ctlQ0[4] = {1, 0, 0, 0}; bool ctlZero = true;      // CONTROLLER mode: haath ka 'seedha' pose      // sensor -> haath ki fitting (ek baar 'Glove set', glove mein hi save)
 Cfg cfg = CFG_DEF;
 NimBLECharacteristic *cfgChr = nullptr, *liveChr = nullptr, *cmdChr = nullptr;
 #define STUDIO_SVC "7a1c0000-5a3e-4b8e-9c2d-4f1a7d9e2b00"
@@ -307,7 +304,6 @@ void hidBegin() {
   cfgChr->setValue((uint8_t *)&cfg, sizeof(cfg));
   mCalOk = prefs.getBytes("mR", mR, sizeof(mR)) == sizeof(mR);
   mntOk = prefs.getBytes("mnt", qM, sizeof(qM)) == sizeof(qM);
-  if (prefs.getBytes("coff", ctlOff, sizeof(ctlOff)) != sizeof(ctlOff)) { ctlOff[0] = ctlOff[1] = 0; }
   if (!mCalOk) { mR[0] = 1; mR[1] = 0; mR[2] = 0; }
   Serial.println("Tilt Glove 2 ready (game + mouse ek hi device). Pehli baar: Bluetooth mein 'Tilt Glove 2' pair karo.");
 }
@@ -569,7 +565,7 @@ void studioTick(unsigned long now) {
       case 7: if (MODE != 1) setMode(1); break;
       case 9: if (MODE != 2) setMode(2); break;
       case 10: if (MODE != 3) setMode(3); break;
-      case 11: ctlOff[0] = ctlOff[1] = 0; prefs.putBytes("coff", ctlOff, sizeof(ctlOff)); break;
+      case 11: ctlZero = true; break;
       case 12: liveUntil = now + 25000; break;          // Studio / Glove Touch: 'live data bhejo' (har 10 sec dobara)
     }
   }
@@ -700,7 +696,7 @@ void loop() {
     if (conn) { connAt = now; Serial.printf(">>> Bluetooth JUDA  (board chalu hue %lu sec)\n", now / 1000); }
     else Serial.printf(">>> Bluetooth TOOTA (%lu sec tak juda raha) - board restart nahi hua, matlab signal/door ki dikkat\n", (now - connAt) / 1000);
   }
-  if (now - lastSend >= 15) {                 // ~66 baar per second (v7 jaisa — isse tez bhejne pe Bluetooth toot raha tha)
+  if (now - lastSend >= 15) {                 // ~66 baar per second (Bluetooth pe kam bojh)
     lastSend = now;
     if (MODE == 2) { if (hidConnected()) ledOn((now % 1500) < 1300 || (now % 1500) > 1400); else ledOn((now / 500) % 2); }
     else if (hidConnected()) {
@@ -710,45 +706,29 @@ void loop() {
         w = q0 * a0 - q1 * a1 - q2 * a2 - q3 * a3; x = q0 * a1 + q1 * a0 + q2 * a3 - q3 * a2;
         y = q0 * a2 - q1 * a3 + q2 * a0 + q3 * a1; z = q0 * a3 + q1 * a2 - q2 * a1 + q3 * a0;
       }
-      if (MODE == 3) {                               // ---- CONTROLLER: seedha jhukav (gravity se) + clutch ----
-        static unsigned long ctlT = 0, ringDown = 0, tapPend = 0, xPulse = 0; static bool ringWas = false, clutch = false, holdDone = false;
-        static float eS[2] = {0, 0}, eD[2] = {0, 0}, frzS = 0, frzY = 0, rawR = 0, rawP = 0;
-        float cdt = ctlT ? constrain((now - ctlT) / 1000.0f, 0.001f, 0.1f) : 0.01f; ctlT = now;
-        // haath ka asli jhukav zameen ke hisaab se: hatheli seedhi = steering seedha. Kabhi khiskega nahi, start pe ulta nahi bhagega.
-        float sz = 2 * (x * z - w * y), fz = 2 * (y * z + w * x);
-        float roll = -asinf(constrain(sz, -1.0f, 1.0f)), pitch = asinf(constrain(fz, -1.0f, 1.0f));
-        float effR = roll + ctlOff[0], effP = pitch + ctlOff[1];
-        // teesri ungli: 1 tap = X · 2 tap (doosra pakde raho) = CLUTCH (steering ruka, haath aaram se lao, chhodo = wahin se aage) · 1.5 sec = yahi center
-        bool rg = digitalRead(PIN_RING) == LOW;
-        if (rg && !ringWas) {
-          ringDown = now; holdDone = false;
-          if (tapPend && now - tapPend < 330) { clutch = true; tapPend = 0; frzS = eS[0]; frzY = eS[1]; rawR = effR; rawP = effP; ledOn(false); }
-        }
-        if (!rg && ringWas) {
-          if (clutch) { clutch = false; ctlOff[0] = rawR - roll; ctlOff[1] = rawP - pitch; effR = rawR; effP = rawP; }
-          else if (!holdDone && now - ringDown < 450) tapPend = now;
-        }
-        ringWas = rg;
-        if (rg && !clutch && !holdDone && now - ringDown > 1500) { holdDone = true; ctlOff[0] = -roll; ctlOff[1] = -pitch; prefs.putBytes("coff", ctlOff, sizeof(ctlOff)); ledBlinks(1, 60); }
-        if (tapPend && now - tapPend >= 330) { tapPend = 0; xPulse = now + 120; }
-        if (ctlZero) { ctlZero = false; }
-        // game jaisa curve + tez filter (haath tez chale = turant, dheere = smooth)
-        const float sens = 0.6f + cfg.cSens * 0.02f, fmin = 8.0f - cfg.cSmooth * 0.07f;
-        auto shape = [](float a) { const float dz = 0.045f, full = 0.6f; float m = fabsf(a); if (m < dz) return 0.0f; float t = constrain((m - dz) / (full - dz), 0.0f, 1.0f); t = 0.55f * t + 0.45f * t * t * t; return a < 0 ? -t : t; };
-        float tgt[2] = {shape(effR * sens) * ((cfg.flags & 128) ? -1.0f : 1.0f), (cfg.flags & 64) ? shape(effP * sens) : 0.0f};
-        for (int k = 0; k < 2; k++) {                  // 1-euro filter
-          float d = (tgt[k] - eS[k]) / cdt; eD[k] += (d - eD[k]) * (1 - expf(-cdt * 50.0f));
-          float fc = fmin + 6.0f * fabsf(eD[k]); eS[k] += (tgt[k] - eS[k]) * (1 - expf(-cdt * 6.2832f * fc));
-        }
-        float outS = clutch ? frzS : eS[0], outY = clutch ? frzY : eS[1];
-        if (clutch) { eS[0] = frzS; eS[1] = frzY; eD[0] = eD[1] = 0; }
+      if (MODE == 3) {                               // ---- CONTROLLER: Tilt Arcade racing jaisa feel ----
+        static unsigned long ringT = 0, ctlT = 0; static float fSx = 0, fSy = 0;
+        float cdt = ctlT ? constrain((now - ctlT) / 1000.0f, 0.001f, 0.1f) : 0.015f; ctlT = now;
+        if (digitalRead(PIN_RING) == LOW) { if (!ringT) ringT = now; else if (now - ringT > 1500) { ctlZero = true; ringT = now + 100000UL; } } else ringT = 0;   // teesri 1.5 sec = center
+        // center: haath shaant hote hi pakdo (mode badalte waqt haath hil raha ho to galat center na bane)
+        if (ctlZero && lastRate < 20 && !(digitalRead(PIN_INDEX) == LOW && digitalRead(PIN_MIDDLE) == LOW)) { ctlQ0[0] = w; ctlQ0[1] = x; ctlQ0[2] = y; ctlQ0[3] = z; ctlZero = false; fSx = fSy = 0; ledBlinks(1, 60); }
+        float a0 = ctlQ0[0], a1 = -ctlQ0[1], a2 = -ctlQ0[2], a3 = -ctlQ0[3];
+        float dw = a0 * w - a1 * x - a2 * y - a3 * z, dx = a0 * x + a1 * w + a2 * z - a3 * y, dy = a0 * y - a1 * z + a2 * w + a3 * x, dz = a0 * z + a1 * y - a2 * x + a3 * w;
+        float fz = 2 * (dy * dz + dw * dx), sz = 2 * (dx * dz - dw * dy);
+        float pitch = asinf(constrain(fz, -1.0f, 1.0f)), roll = -asinf(constrain(sz, -1.0f, 1.0f));
+        // game jaisa: 3 degree dead zone, ~35 degree pe poora, beech mein makkhan jaisa curve, halka filter
+        const float sens = 0.6f + cfg.cSens * 0.02f, rate = 30.0f - cfg.cSmooth * 0.24f;
+        auto shape = [](float a) { const float dz = 0.055f, full = 0.62f; float m = fabsf(a); if (m < dz) return 0.0f; float t = constrain((m - dz) / (full - dz), 0.0f, 1.0f); t = 0.55f * t + 0.45f * t * t * t; return a < 0 ? -t : t; };
+        const float k = 1 - expf(-cdt * rate);
+        fSx += (shape(roll * sens) * ((cfg.flags & 128) ? -1.0f : 1.0f) - fSx) * k;
+        fSy += (((cfg.flags & 64) ? shape(pitch * sens) : 0.0f) - fSy) * k;   // default: sirf steering (racing)
         uint8_t b = 0;
         if (digitalRead(PIN_INDEX) == LOW) b |= 1;     // A  = nitro (Asphalt)
         if (digitalRead(PIN_MIDDLE) == LOW) b |= 2;    // B  = brake / drift
         if (now < swingUntil) b |= 4;                  // C  (swing)
-        if (now < xPulse) b |= 8;                      // X  (teesri ka 1 tap)
-        padSend(b, (int16_t)(16383 + outS * 16383), (int16_t)(16383 + outY * 16383), 16383, 16383);
-        if (clutch) ledOn((now / 80) % 2); else ledOn((now % 2000) > 120 && ((now % 2000) < 240 || (now % 2000) > 360));
+        if (digitalRead(PIN_RING) == LOW && ringT && now - ringT < 1500) b |= 8;   // X
+        padSend(b, (int16_t)(16383 + fSx * 16383), (int16_t)(16383 + fSy * 16383), 16383, 16383);
+        ledOn((now % 2000) > 120 && ((now % 2000) < 240 || (now % 2000) > 360));
         return;
       }
       if (w < 0) { w = -w; x = -x; y = -y; z = -z; }   // w hamesha +, taaki 3 axis kaafi hon
