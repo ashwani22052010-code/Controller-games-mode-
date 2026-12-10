@@ -848,7 +848,7 @@ if (params.get('join')) { $('#codeIn').value = params.get('join').slice(0, 4); s
 const OPTS = {
   cricket: [['mode', 'Mode', ['Chase', 'Super Over', 'Six Machine', 'Batting Battle', 'Bat vs Bowl', 'Nets'], 0], ['overs', 'Overs', ['1', '2', '5'], 1], ['diff', 'Difficulty', ['Easy', 'Medium', 'Hard'], 1], ['time', 'Match', ['Day', 'Night'], 0], ['offset', 'Timing adjust (ms)', ['-120', '-80', '-40', '0', '40', '80', '120'], 3]],
   race: [['mode', 'Mode', ['Grand Prix', 'Time Trial', 'Knockout', 'Coin Rush'], 0], ['track', 'Track', ['Green Hills', 'Neon City', 'Desert Canyon'], 0], ['laps', 'Laps', ['2', '3', '5'], 1], ['bots', 'Bots', ['0', '1', '2', '3'], 2], ['diff', 'Difficulty', ['Easy', 'Medium', 'Hard'], 1], ['gsens', 'Glove sensitivity', ['Kam', 'Normal', 'Zyada'], 1], ['assist', 'Steering assist', ['Off', 'Halka', 'Zyada'], 1], ['gdead', 'Glove dead zone', ['Chhota', 'Normal', 'Bada'], 1], ['gsmooth', 'Glove smoothing', ['Kam', 'Normal', 'Zyada'], 1], ['ginv', 'Steering ulta', ['Nahi', 'Haan'], 0], ['autogas', 'Auto gas (glove)', ['On', 'Off'], 0], ['gswap', 'Nitro/Brake ungli badlo', ['Nahi', 'Haan'], 0]],
-  vr: [['vrgame', 'Game', VR_GAMES, 0], ['display', 'Display', ['VR headset', 'Screen'], 0], ['diff', 'Difficulty', ['Easy', 'Medium', 'Hard'], 1], ['phone', 'Phone screen', ['6.1 inch', '6.5 inch', '6.7 inch', '6.9 inch'], 2], ['lens', 'Aankhon ki doori', ['58 mm', '60 mm', '63 mm', '66 mm', '70 mm'], 2], ['zoom', 'VR zoom', ['Chhota', 'Normal', 'Bada'], 1]],
+  vr: [['vrgame', 'Game', VR_GAMES, 0], ['display', 'Display', ['VR headset', 'Screen'], 0], ['diff', 'Difficulty', ['Easy', 'Medium', 'Hard'], 1], ['phone', 'Phone screen', ['6.1 inch', '6.5 inch', '6.7 inch', '6.9 inch'], 2], ['lens', 'Aankhon ki doori', ['58 mm', '60 mm', '63 mm', '66 mm', '70 mm'], 2], ['zoom', 'VR zoom', ['Chhota', 'Normal', 'Bada'], 1], ['lensfix', 'VR lens shape', ['Gol (lens jaisa)', 'Seedha'], 0]],
   flight: [['mode', 'Mode', ['Free Flight 360', 'Ring Rush', 'Endless', 'Time Attack', 'Dodge'], 0], ['ctrl', 'Control (360 map)', ['Easy (haath jaisa)', 'Pro (loop + ulta)'], 0], ['theme', 'Time', ['Day', 'Sunset', 'Night'], 0], ['diff', 'Difficulty', ['Easy', 'Medium', 'Hard'], 1], ['gsens', 'Glove sensitivity', ['Kam', 'Normal', 'Zyada'], 1], ['gdead', 'Glove dead zone', ['Chhota', 'Normal', 'Bada'], 1], ['gsmooth', 'Glove smoothing', ['Kam', 'Normal', 'Zyada'], 1], ['ginv', 'Steering ulta', ['Nahi', 'Haan'], 0], ['pinv', 'Upar/neeche ulta', ['Nahi', 'Haan'], 0], ['gswap', 'Boost/Slow ungli badlo', ['Nahi', 'Haan'], 0]]
 };
 const HOWTO = {
@@ -874,7 +874,8 @@ function renderOpts() {
   if (selGame === 'vr') {
     const cur = cfg.vr.vrgame, card = (n, ic, tg) => `<button data-zg="${esc(n)}" class="${n === cur ? 'sel' : ''}"><i>${ic}</i>${esc(n)}<small>${esc(tg)}</small></button>`;
     const VRI = { Cricket: '🏏', 'Neon Studio': '🎵', 'Fruit Slice': '🍉', Tennis: '🎾', 'Table Tennis': '🏓', Badminton: '🏸', Baseball: '⚾', 'Ninja Dojo': '🥷', 'Dhol Beats': '🥁', Boxing: '🥊', Bowling: '🎳', Archery: '🏹', Goalkeeper: '🧤' };
-    zone.innerHTML = `<h4>NAYE GAMES (GAME ZONE)</h4><div class="zg">${ZONE_META.map(m => card(m.name, m.icon, m.tag)).join('')}</div><h4>VR SPORTS</h4><div class="zg">${VR_GAMES.filter(n => !ZINFO[n]).map(n => card(n, VRI[n] || '🎮', 'Haath = bat/racket')).join('')}</div>`;
+    zone.innerHTML = `<h4>ROOM MODE (BETA) — apna kamra VR mein</h4><div class="zg"><button data-room><i>🏠</i>Room Mode<small>Kamra scan karo → kamre mein chalo, deewar pe screen, duniya badlo</small></button></div><h4>NAYE GAMES (GAME ZONE)</h4><div class="zg">${ZONE_META.map(m => card(m.name, m.icon, m.tag)).join('')}</div><h4>VR SPORTS</h4><div class="zg">${VR_GAMES.filter(n => !ZINFO[n]).map(n => card(n, VRI[n] || '🎮', 'Haath = bat/racket')).join('')}</div>`;
+    zone.querySelector('[data-room]').onclick = () => { SFX.click(); startRoom(); };
     zone.querySelectorAll('[data-zg]').forEach(b => b.onclick = () => { cfg.vr.vrgame = b.dataset.zg; LS.set('cfg', cfg); renderOpts(); broadcast(); SFX.click(); });
     if (ZINFO[cur]) $('#howto').innerHTML = `<b>${esc(cur)}:</b> ${ZINFO[cur].how} <br><small>Display = "Screen" (tablet/TV) ya "VR headset" (phone VR box). Glove, phone, keyboard ya tap — sab chalta hai.</small>`;
   }
@@ -3470,16 +3471,38 @@ function makeVR(humans, cfg) {
       const off = Math.min(0.25, ipd / 2 / scrMM) * w, vw = Math.min(w / 2, 2 * Math.min(off, w / 2 - off) + w * 0.06);
       const fov = [100, 85, 72][Math.max(0, ['Chhota', 'Normal', 'Bada'].indexOf(cfg.zoom || 'Normal'))];
       renderer.setScissor(0, 0, w, h); renderer.setClearColor(0x000000, 1); renderer.clear();
+      if (cfg.lensfix !== 'Seedha') { lensRender(w, h, off, fov); return; }
       for (const [cam, cx, sx] of [[camL, w / 2 - off, 0], [camR, w / 2 + off, w / 2]]) {
         renderer.setViewport(cx - vw / 2, 0, vw, h); renderer.setScissor(sx, 0, w / 2, h);
         cam.fov = fov; cam.aspect = vw / h; cam.updateProjectionMatrix(); renderer.render(S, cam);
       }
     } else { renderer.setViewport(0, 0, w, h); renderer.setScissor(0, 0, w, h); camM.aspect = w / h; camM.updateProjectionMatrix(); renderer.render(S, camM); }
   }
+  /* lens correction (Cardboard jaisa): har aankh ki tasveer pehle texture mein, phir ulta gol (barrel) mod ke lens ke neeche.
+     lens isse seedha kar deta hai = kinare tedhe nahi, view bada */
+  let lensRT = null, lensQ = null;
+  function lensRender(w, h, off, fov) {
+    const pr = renderer.getPixelRatio(), side = Math.floor(Math.min(2 * Math.min(off, w / 2 - off), h) * 0.96), px = Math.max(256, Math.floor(side * pr));
+    if (!lensRT || lensRT.width !== px) { lensRT?.dispose(); lensRT = new THREE.WebGLRenderTarget(px, px, { colorSpace: THREE.SRGBColorSpace }); }
+    if (!lensQ) {
+      const m = new THREE.ShaderMaterial({ uniforms: { t: { value: null }, k1: { value: 0.22 }, k2: { value: 0.24 } }, depthTest: false, depthWrite: false,
+        vertexShader: 'varying vec2 v; void main(){ v = uv * 2.0 - 1.0; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+        fragmentShader: 'uniform sampler2D t; uniform float k1, k2; varying vec2 v; void main(){ float r2 = dot(v, v); vec2 q = v * (1.0 + k1 * r2 + k2 * r2 * r2) / (1.0 + k1 + k2); if (abs(q.x) > 1.0 || abs(q.y) > 1.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; } gl_FragColor = texture2D(t, q * 0.5 + 0.5); }' });
+      lensQ = { scene: new THREE.Scene(), cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), m };
+      lensQ.scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m));
+    }
+    lensQ.m.uniforms.t.value = lensRT.texture;
+    const y0 = Math.max(0, (h - side) / 2);
+    for (const [cam, cx] of [[camL, w / 2 - off], [camR, w / 2 + off]]) {
+      cam.fov = fov + 12; cam.aspect = 1; cam.updateProjectionMatrix();
+      renderer.setRenderTarget(lensRT); renderer.setViewport(0, 0, px / pr, px / pr); renderer.setScissor(0, 0, px / pr, px / pr); renderer.setClearColor(0x000000, 1); renderer.clear(); renderer.render(S, cam);
+      renderer.setRenderTarget(null); renderer.setViewport(cx - side / 2, y0, side, side); renderer.setScissor(cx - side / 2, y0, side, side); renderer.render(lensQ.scene, lensQ.cam);
+    }
+  }
   function swing(p, v) { if (p === P && !ended) G.swing?.(v); }
   let disposed = false;
   function dispose() {
-    disposed = true;
+    disposed = true; lensRT?.dispose(); lensQ?.m.dispose();
     cv.removeEventListener('pointerdown', onDown); cv.removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp);
     removeEventListener('keydown', onKey); removeEventListener('keyup', onKeyUp);
     G.dispose?.(); disposeScene(S); center('');
@@ -6911,6 +6934,152 @@ $('#calBtn').onclick = calibrate;
 $('#invBtn').onclick = () => { inv = !inv; LS.set('inv', inv); $('#invBtn').classList.toggle('yel', inv); };
 $('#invPBtn').onclick = () => { invP = !invP; LS.set('invp', invP); $('#invPBtn').classList.toggle('yel', invP); };
 $('#cStart').onclick = () => { if (cconn && cconn.open) cconn.send({ t: 'start' }); };
+
+/* ===== ROOM MODE (beta): phone camera se kamra scan (ARCore / WebXR) -> VR box mein apna kamra naye duniya mein badlo.
+   6DoF: kamre mein chaloge to game mein bhi chaloge. Kamre ki deewar/farsh wahi rehte hain (takkar se bachao), dikhte naye hain. */
+const ROOM_THEMES = [
+  { name: 'Space Station', top: '#000008', mid: '#0b1030', bot: '#1a1040', floor: '#2a2f3a', grid: '#3fd0ff', wall: '#3fd0ff', stars: true },
+  { name: 'Jungle', top: '#5fa8e8', mid: '#bfe3c8', bot: '#3c6b3a', floor: '#4f8a3a', grid: '#2c5a22', wall: '#9cff6b', trees: true },
+  { name: 'Samundar kinara', top: '#3f8fe0', mid: '#bfe7ff', bot: '#e8d6a8', floor: '#e3cf9c', grid: '#c9b27c', wall: '#ffffff', sea: true },
+  { name: 'Cinema Hall', top: '#050308', mid: '#120a18', bot: '#1a1018', floor: '#3a0f18', grid: '#5a1a28', wall: '#ffcc66', dark: true }
+];
+async function startRoom() {
+  const say2 = t => { $('#statusLine') ? ($('#statusLine').textContent = t) : alert(t); };
+  if (!navigator.xr || !(await navigator.xr.isSessionSupported('immersive-ar').catch(() => false))) {
+    alert('Room Mode ke liye phone mein Chrome + "Google Play Services for AR" (ARCore) chahiye. Is phone/browser mein AR nahi mila.'); return;
+  }
+  /* ---- overlay UI (scan ke waqt dikhta hai) ---- */
+  const ui = document.createElement('div'); ui.id = 'roomUI';
+  ui.style.cssText = 'position:fixed;inset:0;z-index:99;pointer-events:none;font:600 15px Inter,Arial;color:#fff';
+  ui.innerHTML = `<div id="rmTip" style="position:absolute;top:12px;left:12px;right:12px;padding:10px 12px;background:rgba(10,10,30,.72);border-radius:12px;text-align:center">Phone haath mein lo, kamre mein dheere ghumao. Gol nishana farsh/deewar pe aaye to <b>Mark</b> dabao.</div>
+  <div id="rmBtns" style="position:absolute;bottom:14px;left:8px;right:8px;display:flex;gap:6px;flex-wrap:wrap;justify-content:center;pointer-events:auto">
+  <button data-a="mark">📍 Mark (farsh/deewar)</button><button data-a="screen">📺 Screen yahan</button><button data-a="video">🎬 Video chuno</button><button data-a="vr">🥽 VR box mein lagao</button><button data-a="exit">✖ Band</button></div>
+  <input id="rmFile" type="file" accept="video/*" style="display:none">`;
+  ui.querySelectorAll('button').forEach(b => b.style.cssText = 'padding:10px 12px;border:0;border-radius:10px;background:#5b2bd6;color:#fff;font:600 14px Inter,Arial');
+  document.body.appendChild(ui);
+  /* ---- apna renderer (baaki game ko chhuye bina) ---- */
+  const cv = document.createElement('canvas'); cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:98'; document.body.appendChild(cv);
+  const R = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true }); R.setPixelRatio(Math.min(2, devicePixelRatio)); R.xr.enabled = true; R.xr.setReferenceSpaceType('local-floor');
+  R.outputColorSpace = THREE.SRGBColorSpace;
+  let session;
+  try { session = await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['local-floor', 'hit-test'], optionalFeatures: ['dom-overlay', 'plane-detection', 'anchors'], domOverlay: { root: ui } }); }
+  catch (e) { alert('AR shuru nahi hua: ' + e.message); ui.remove(); cv.remove(); R.dispose(); return; }
+  await R.xr.setSession(session);
+  const refSpace = R.xr.getReferenceSpace(), viewerSpace = await session.requestReferenceSpace('viewer');
+  const hitSrc = await session.requestHitTestSource({ space: viewerSpace }).catch(() => null);
+  /* ---- SCAN scene (camera ke upar) ---- */
+  const scan = new THREE.Scene(); scan.add(new THREE.HemisphereLight('#ffffff', '#444444', 2));
+  const ret = new THREE.Mesh(new THREE.RingGeometry(0.08, 0.11, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#7cff6b' })); ret.matrixAutoUpdate = false; ret.visible = false; scan.add(ret);
+  const marks = { floorY: null, walls: [], tops: [], screen: null };
+  const markG = new THREE.Group(); scan.add(markG);
+  const planeMeshes = new Map();
+  /* ---- VR world ---- */
+  const W = new THREE.Scene(); let themeI = 0, built = false;
+  const head = new THREE.Group(); W.add(head);
+  const camL = new THREE.PerspectiveCamera(97, 1, 0.03, 600), camR = camL.clone(); camL.position.x = -0.032; camR.position.x = 0.032; head.add(camL, camR);
+  const vidEl = document.createElement('video'); vidEl.loop = true; vidEl.playsInline = true; let vidTex = null;
+  const tvCanvas = document.createElement('canvas'); tvCanvas.width = 1024; tvCanvas.height = 576; const tvTex = new THREE.CanvasTexture(tvCanvas); tvTex.colorSpace = THREE.SRGBColorSpace;
+  function drawTV(t) { const x = tvCanvas.getContext('2d'), g = x.createLinearGradient(0, 0, 1024, 576); g.addColorStop(0, '#2b1260'); g.addColorStop(1, '#0b3a5e'); x.fillStyle = g; x.fillRect(0, 0, 1024, 576); x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = 'bold 150px Inter, Arial'; x.fillText(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), 512, 260); x.font = '600 44px Inter, Arial'; x.fillText('TILT ROOM · ' + ROOM_THEMES[themeI].name, 512, 360); x.font = '32px Inter, Arial'; x.fillStyle = '#cfd8ff'; x.fillText('Screen tap = duniya badlo · 2 sec dabao = band', 512, 450); tvTex.needsUpdate = true; }
+  let tv = null;
+  function buildWorld() {
+    while (W.children.length > 1) { const o = W.children[1]; W.remove(o); o.traverse?.(q => { q.geometry?.dispose(); }); }
+    const th = ROOM_THEMES[themeI], fy = marks.floorY ?? 0;
+    const sky = canvasTex(1024, 512, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, th.top); g.addColorStop(0.5, th.mid); g.addColorStop(1, th.bot); x.fillStyle = g; x.fillRect(0, 0, w, h); if (th.stars) for (let i = 0; i < 900; i++) { x.fillStyle = `rgba(255,255,255,${Math.random()})`; x.fillRect(Math.random() * w, Math.random() * h * 0.7, 1.5, 1.5); } if (th.sea) { x.fillStyle = '#2a7fd0'; x.fillRect(0, h * 0.5, w, h * 0.12); } if (th.trees) { x.fillStyle = '#2d5a28'; for (let i = 0; i < 60; i++) { const px = Math.random() * w, ph = 40 + Math.random() * 90; x.beginPath(); x.moveTo(px - 25, h * 0.55); x.lineTo(px, h * 0.55 - ph); x.lineTo(px + 25, h * 0.55); x.fill(); } } });
+    sky.mapping = THREE.EquirectangularReflectionMapping; W.background = sky;
+    W.add(new THREE.HemisphereLight(th.dark ? '#888' : '#ffffff', th.floor, th.dark ? 0.8 : 2.2));
+    const sun = new THREE.DirectionalLight('#fff4e0', th.dark ? 0.4 : 2); sun.position.set(3, 8, 2); W.add(sun);
+    const fl = canvasTex(512, 512, (x, w) => { x.fillStyle = th.floor; x.fillRect(0, 0, w, w); x.strokeStyle = th.grid; x.lineWidth = 3; for (let i = 0; i <= 8; i++) { x.beginPath(); x.moveTo(i * 64, 0); x.lineTo(i * 64, w); x.stroke(); x.beginPath(); x.moveTo(0, i * 64); x.lineTo(w, i * 64); x.stroke(); } });
+    fl.wrapS = fl.wrapT = THREE.RepeatWrapping; fl.repeat.set(30, 30);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ map: fl, roughness: 0.8 })); floor.rotation.x = -Math.PI / 2; floor.position.y = fy; W.add(floor);
+    // asli deewarein = chamakti seema (takkar se bachao), furniture = thos box
+    for (const wl of marks.walls) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(wl.w || 3, 2.4), new THREE.MeshBasicMaterial({ color: th.wall, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }));
+      m.position.set(wl.p.x, fy + 1.2, wl.p.z); m.lookAt(wl.p.x + wl.n.x, fy + 1.2, wl.p.z + wl.n.z); W.add(m);
+      const edge = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), new THREE.LineBasicMaterial({ color: th.wall })); edge.position.copy(m.position); edge.quaternion.copy(m.quaternion); W.add(edge);
+    }
+    for (const t of marks.tops) { const b = new THREE.Mesh(new THREE.BoxGeometry(t.w, t.y - fy, t.d), new THREE.MeshStandardMaterial({ color: th.dark ? '#5a2030' : th.trees ? '#6b4a2a' : '#9aa4b8', roughness: 0.7 })); b.position.set(t.x, fy + (t.y - fy) / 2, t.z); W.add(b); }
+    if (th.trees) for (let i = 0; i < 40; i++) { const a = Math.random() * 6.28, d = 8 + Math.random() * 20, tr = new THREE.Mesh(new THREE.ConeGeometry(1.2, 5, 7), new THREE.MeshStandardMaterial({ color: '#2f6b2a', flatShading: true })); tr.position.set(Math.cos(a) * d, fy + 2.5, Math.sin(a) * d); W.add(tr); }
+    if (th.sea) { const s = new THREE.Mesh(new THREE.PlaneGeometry(200, 80), new THREE.MeshStandardMaterial({ color: '#2a7fd0', roughness: 0.15, metalness: 0.2 })); s.rotation.x = -Math.PI / 2; s.position.set(0, fy - 0.05, -55); W.add(s); }
+    if (th.stars) for (let i = 0; i < 6; i++) { const p = new THREE.Mesh(new THREE.SphereGeometry(1 + Math.random() * 3, 24, 16), new THREE.MeshStandardMaterial({ color: ['#e57373', '#64b5f6', '#ffd54f', '#81c784'][i % 4], roughness: 0.6 })); p.position.set((Math.random() - 0.5) * 80, fy + 8 + Math.random() * 20, -30 - Math.random() * 40); W.add(p); }
+    // screen
+    const sp = marks.screen || { p: new THREE.Vector3(0, fy + 1.4, -2), n: new THREE.Vector3(0, 0, 1) };
+    const big = th.dark ? 2.2 : 1;
+    tv = new THREE.Mesh(new THREE.PlaneGeometry(1.6 * big, 0.9 * big), new THREE.MeshBasicMaterial({ map: vidTex || tvTex, toneMapped: false }));
+    tv.position.set(sp.p.x, Math.max(fy + 0.9 * big, sp.p.y), sp.p.z); tv.lookAt(sp.p.x + sp.n.x, tv.position.y, sp.p.z + sp.n.z); W.add(tv);
+    const fr = new THREE.Mesh(new THREE.BoxGeometry(1.68 * big, 0.98 * big, 0.04), new THREE.MeshStandardMaterial({ color: '#111', roughness: 0.3, metalness: 0.5 })); fr.position.copy(tv.position); fr.quaternion.copy(tv.quaternion); fr.translateZ(-0.03); W.add(fr);
+    W.add(head); built = true; drawTV();
+  }
+  /* ---- lens wala stereo: dono aankh texture mein, phir full-screen shader (camera ka feed dhak deta hai) ---- */
+  const rtL = new THREE.WebGLRenderTarget(1024, 1024, { colorSpace: THREE.SRGBColorSpace }), rtR = rtL.clone();
+  const comp = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    uniforms: { tL: { value: rtL.texture }, tR: { value: rtR.texture }, res: { value: new THREE.Vector2(1, 1) }, off: { value: 0.25 }, side: { value: 0.48 }, k1: { value: 0.22 }, k2: { value: 0.24 } },
+    depthTest: false, depthWrite: false,
+    vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `uniform sampler2D tL, tR; uniform vec2 res; uniform float off, side, k1, k2;
+      void main(){ vec2 f = gl_FragCoord.xy / res; bool left = f.x < 0.5; float cx = left ? 0.5 - off : 0.5 + off;
+        vec2 v = vec2((f.x - cx) * res.x, (f.y - 0.5) * res.y) / (side * res.x * 0.5);
+        float r2 = dot(v, v); vec2 q = v * (1.0 + k1 * r2 + k2 * r2 * r2) / (1.0 + k1 + k2);
+        if (abs(q.x) > 1.0 || abs(q.y) > 1.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+        gl_FragColor = left ? texture2D(tL, q * 0.5 + 0.5) : texture2D(tR, q * 0.5 + 0.5); }` }));
+  comp.frustumCulled = false; const compScene = new THREE.Scene(); compScene.add(comp); const dummyCam = new THREE.PerspectiveCamera();
+  /* ---- buttons ---- */
+  let phase = 'scan', tapDown = 0, curHit = null;
+  const tip = t => { ui.querySelector('#rmTip').innerHTML = t; };
+  function markHere() {
+    if (!curHit) { tip('Nishana nahi mila — phone ko farsh/deewar ki taraf dheere ghumao'); return; }
+    const p = new THREE.Vector3().setFromMatrixPosition(curHit), n = new THREE.Vector3(0, 1, 0).applyMatrix4(new THREE.Matrix4().extractRotation(curHit)).normalize();
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.04, 12, 8), new THREE.MeshBasicMaterial({ color: Math.abs(n.y) > 0.7 ? '#7cff6b' : '#3fd0ff' })); dot.position.copy(p); markG.add(dot);
+    if (n.y > 0.7) { if (marks.floorY === null || p.y < marks.floorY + 0.25) { marks.floorY = Math.min(marks.floorY ?? p.y, p.y); tip(`Farsh mil gaya ✓ · ab deewarein mark karo (${marks.walls.length} hui)`); } else { marks.tops.push({ x: p.x, z: p.z, y: p.y, w: 0.9, d: 0.6 }); tip(`Table/bed mark hua (${marks.tops.length}) · aur karo ya VR box`); } }
+    else if (Math.abs(n.y) < 0.4) { n.y = 0; n.normalize(); marks.walls.push({ p, n, w: 3 }); tip(`Deewar ${marks.walls.length} ✓ · saari deewarein ek-ek baar mark karo`); }
+    navigator.vibrate?.(30);
+  }
+  function placeScreen() { if (!curHit) { tip('Pehle nishana deewar pe lao'); return; } const p = new THREE.Vector3().setFromMatrixPosition(curHit), n = new THREE.Vector3(0, 1, 0).applyMatrix4(new THREE.Matrix4().extractRotation(curHit)); if (Math.abs(n.y) > 0.7) { const cam = R.xr.getCamera(); n.set(cam.position.x - p.x, 0, cam.position.z - p.z).normalize(); p.y += 1.2; } else { n.y = 0; n.normalize(); p.addScaledVector(n, 0.05); } marks.screen = { p, n }; tip('Screen yahan lagega ✓'); navigator.vibrate?.(40); }
+  function goVR() {
+    if (marks.floorY === null) marks.floorY = 0;
+    phase = 'vr'; ret.visible = false; ui.querySelector('#rmBtns').style.display = 'none'; tip('Phone VR box mein lagao · screen tap = duniya badlo · 2 sec dabao = band'); setTimeout(() => { ui.querySelector('#rmTip').style.display = 'none'; }, 5000);
+    buildWorld(); if (vidTex) vidEl.play().catch(() => {});
+  }
+  ui.querySelector('#rmBtns').addEventListener('click', e => {
+    const a = e.target.dataset?.a; if (!a) return;
+    if (a === 'mark') markHere(); else if (a === 'screen') placeScreen(); else if (a === 'vr') goVR(); else if (a === 'exit') session.end();
+    else if (a === 'video') ui.querySelector('#rmFile').click();
+  });
+  ui.querySelector('#rmFile').addEventListener('change', e => { const f = e.target.files[0]; if (!f) return; vidEl.src = URL.createObjectURL(f); vidTex = new THREE.VideoTexture(vidEl); vidTex.colorSpace = THREE.SRGBColorSpace; tip('Video taiyaar ✓ — VR mein screen pe chalega'); });
+  ui.addEventListener('pointerdown', () => { tapDown = performance.now(); });
+  ui.addEventListener('pointerup', () => { if (phase !== 'vr') return; const held = performance.now() - tapDown; if (held > 1500) session.end(); else { themeI = (themeI + 1) % ROOM_THEMES.length; buildWorld(); navigator.vibrate?.(25); } });
+  session.addEventListener('select', () => { if (phase === 'vr' && !ui.isConnected) { themeI = (themeI + 1) % ROOM_THEMES.length; buildWorld(); } });
+  session.addEventListener('end', () => { R.setAnimationLoop(null); vidEl.pause(); rtL.dispose(); rtR.dispose(); R.dispose(); cv.remove(); ui.remove(); });
+  /* ---- har frame ---- */
+  let tvT = 0;
+  R.setAnimationLoop((t, frame) => {
+    if (!frame) return;
+    if (phase === 'scan') {
+      if (hitSrc) { const hr = frame.getHitTestResults(hitSrc); if (hr.length) { const pose = hr[0].getPose(refSpace); curHit = new THREE.Matrix4().fromArray(pose.transform.matrix); ret.matrix.copy(curHit); ret.visible = true; } else { ret.visible = false; curHit = null; } }
+      // plane-detection (agar phone de) = farsh / deewar khud
+      if (frame.detectedPlanes) for (const pl of frame.detectedPlanes) {
+        if (planeMeshes.has(pl)) continue; const pose = frame.getPose(pl.planeSpace, refSpace); if (!pose) continue;
+        const m = new THREE.Matrix4().fromArray(pose.transform.matrix), p = new THREE.Vector3().setFromMatrixPosition(m);
+        let minX = 9, maxX = -9, minZ = 9, maxZ = -9; for (const v of pl.polygon) { minX = Math.min(minX, v.x); maxX = Math.max(maxX, v.x); minZ = Math.min(minZ, v.z); maxZ = Math.max(maxZ, v.z); }
+        const w = maxX - minX, d = maxZ - minZ; planeMeshes.set(pl, true);
+        if (pl.orientation === 'horizontal') { if (marks.floorY === null || p.y < marks.floorY) marks.floorY = p.y; else if (p.y > (marks.floorY ?? 0) + 0.3 && w * d > 0.15) marks.tops.push({ x: p.x, z: p.z, y: p.y, w: Math.max(0.3, w), d: Math.max(0.3, d) }); }
+        else { const n = new THREE.Vector3(0, 1, 0).applyMatrix4(new THREE.Matrix4().extractRotation(m)); n.y = 0; if (n.lengthSq() > 0.1) { n.normalize(); marks.walls.push({ p, n, w: Math.max(1, w) }); } }
+      }
+      R.render(scan, dummyCam);
+      return;
+    }
+    // VR: 6DoF pose -> sir, dono aankh texture mein, phir lens shader poori screen pe
+    const vp = frame.getViewerPose(refSpace); if (!vp) return;
+    const tr = vp.transform; head.position.set(tr.position.x, tr.position.y, tr.position.z); head.quaternion.set(tr.orientation.x, tr.orientation.y, tr.orientation.z, tr.orientation.w);
+    if ((tvT += 1) % 30 === 0 && !vidTex) drawTV();
+    const xrRT = R.getRenderTarget(); R.xr.enabled = false;
+    for (const [cam, rt] of [[camL, rtL], [camR, rtR]]) { cam.updateMatrixWorld(); R.setRenderTarget(rt); R.clear(); R.render(W, cam); }
+    R.xr.enabled = true; R.setRenderTarget(xrRT);
+    const bl = session.renderState.baseLayer, fw = bl ? bl.framebufferWidth : cv.width, fh = bl ? bl.framebufferHeight : cv.height;
+    const vc = cfg.vr || {}, scrMM = parseFloat(vc.phone || '6.7') * 25.4 * 20 / Math.sqrt(481), ipd = parseFloat(vc.lens || '63'), off = Math.min(0.25, ipd / 2 / scrMM);
+    comp.material.uniforms.res.value.set(fw, fh); comp.material.uniforms.off.value = off; comp.material.uniforms.side.value = Math.min(2 * Math.min(off, 0.5 - off), fh / fw) * 0.96;
+    R.render(compScene, dummyCam);
+  });
+}
 
 </script>
 </body>
