@@ -6945,7 +6945,28 @@ const ROOM_THEMES = [
   { name: 'Samundar kinara', top: '#3f8fe0', mid: '#bfe7ff', bot: '#e8d6a8', floor: '#e3cf9c', grid: '#c9b27c', wall: '#ffffff', sea: true },
   { name: 'Cinema Hall', top: '#050308', mid: '#120a18', bot: '#1a1018', floor: '#3a0f18', grid: '#5a1a28', wall: '#ffcc66', dark: true }
 ];
-async function startRoom() {
+let roomVidURL = null, roomVidName = '';
+function startRoom() {
+  const pre = document.createElement('div');
+  pre.style.cssText = 'position:fixed;inset:0;z-index:99;background:rgba(8,6,20,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;font:600 16px Inter,Arial;color:#fff;text-align:center';
+  pre.innerHTML = `<div style="font-size:22px">🏠 Room Mode</div><div id="rpV" style="color:#cfd8ff">${roomVidURL ? '🎬 ' + roomVidName : 'Screen pe koi video chalani hai? Pehle yahan chuno (AR ke andar file kholne se AR band ho jaata hai).'}</div>
+    <button data-p="vid">🎬 Video chuno</button><button data-p="go">▶ Shuru karo</button><button data-p="x">✖ Wapas</button><input type="file" accept="video/*" style="display:none">`;
+  pre.querySelectorAll('button').forEach(b => b.style.cssText = 'padding:12px 20px;border:0;border-radius:12px;background:#5b2bd6;color:#fff;font:600 16px Inter,Arial;min-width:220px');
+  document.body.appendChild(pre);
+  const inp = pre.querySelector('input');
+  inp.onchange = () => { const f = inp.files[0]; if (!f) return; if (roomVidURL) URL.revokeObjectURL(roomVidURL); roomVidURL = URL.createObjectURL(f); roomVidName = f.name; pre.querySelector('#rpV').textContent = '🎬 ' + f.name + ' ✓'; };
+  pre.onclick = e => {
+    const a = e.target.dataset?.p; if (!a) return;
+    if (a === 'vid') inp.click();
+    else if (a === 'x') pre.remove();
+    else if (a === 'go') {
+      let vid = null;
+      if (roomVidURL) { vid = document.createElement('video'); vid.src = roomVidURL; vid.loop = true; vid.playsInline = true; vid.play().then(() => vid.pause()).catch(() => {}); }   // tap ke andar play = baad mein awaaz ke saath chalegi
+      pre.remove(); roomSession(vid);
+    }
+  };
+}
+async function roomSession(preVid) {
   const say2 = t => { $('#statusLine') ? ($('#statusLine').textContent = t) : alert(t); };
   if (!navigator.xr || !(await navigator.xr.isSessionSupported('immersive-ar').catch(() => false))) {
     alert('Room Mode ke liye phone mein Chrome + "Google Play Services for AR" (ARCore) chahiye. Is phone/browser mein AR nahi mila.'); return;
@@ -6955,7 +6976,7 @@ async function startRoom() {
   ui.style.cssText = 'position:fixed;inset:0;z-index:99;pointer-events:none;font:600 15px Inter,Arial;color:#fff';
   ui.innerHTML = `<div id="rmTip" style="position:absolute;top:12px;left:12px;right:12px;padding:10px 12px;background:rgba(10,10,30,.72);border-radius:12px;text-align:center">Phone haath mein lo, kamre mein dheere ghumao. Gol nishana farsh/deewar pe aaye to <b>Mark</b> dabao.</div>
   <div id="rmBtns" style="position:absolute;bottom:14px;left:8px;right:8px;display:flex;gap:6px;flex-wrap:wrap;justify-content:center;pointer-events:auto">
-  <button data-a="mark">📍 Mark (farsh/deewar)</button><button data-a="wall">🧱 Deewar saamne</button><button data-a="screen">📺 Screen nishane pe</button><button data-a="front">📺 Screen saamne</button><button data-a="video">🎬 Video chuno</button><button data-a="vr">🥽 VR box mein lagao</button><button data-a="exit">✖ Band</button></div>
+  <button data-a="mark">📍 Mark (farsh/deewar)</button><button data-a="wall">🧱 Deewar saamne</button><button data-a="screen">📺 Screen nishane pe</button><button data-a="front">📺 Screen saamne</button><button data-a="vr">🥽 VR box mein lagao</button><button data-a="exit">✖ Band</button></div>
   <input id="rmFile" type="file" accept="video/*" style="display:none">`;
   ui.querySelectorAll('button').forEach(b => b.style.cssText = 'padding:10px 12px;border:0;border-radius:10px;background:#5b2bd6;color:#fff;font:600 14px Inter,Arial');
   document.body.appendChild(ui);
@@ -6979,7 +7000,7 @@ async function startRoom() {
   const W = new THREE.Scene(); let themeI = 0, built = false;
   const head = new THREE.Group(); W.add(head);
   const camL = new THREE.PerspectiveCamera(97, 1, 0.03, 600), camR = camL.clone(); camL.position.x = -0.032; camR.position.x = 0.032; head.add(camL, camR);
-  const vidEl = document.createElement('video'); vidEl.loop = true; vidEl.playsInline = true; let vidTex = null;
+  const vidEl = preVid || document.createElement('video'); vidEl.loop = true; vidEl.playsInline = true; let vidTex = preVid ? new THREE.VideoTexture(preVid) : null; if (vidTex) vidTex.colorSpace = THREE.SRGBColorSpace;
   const tvCanvas = document.createElement('canvas'); tvCanvas.width = 1024; tvCanvas.height = 576; const tvTex = new THREE.CanvasTexture(tvCanvas); tvTex.colorSpace = THREE.SRGBColorSpace;
   function drawTV(t) { const x = tvCanvas.getContext('2d'), g = x.createLinearGradient(0, 0, 1024, 576); g.addColorStop(0, '#2b1260'); g.addColorStop(1, '#0b3a5e'); x.fillStyle = g; x.fillRect(0, 0, 1024, 576); x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = 'bold 150px Inter, Arial'; x.fillText(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), 512, 260); x.font = '600 44px Inter, Arial'; x.fillText('TILT ROOM · ' + ROOM_THEMES[themeI].name, 512, 360); x.font = '32px Inter, Arial'; x.fillStyle = '#cfd8ff'; x.fillText('Screen tap = duniya badlo · 2 sec dabao = band', 512, 450); tvTex.needsUpdate = true; }
   let tv = null;
@@ -7028,7 +7049,7 @@ async function startRoom() {
   let phase = 'scan', tapDown = 0, curHit = null;
   const camP = new THREE.Vector3(0, 1.5, 0), camF = new THREE.Vector3(0, 0, -1);
   const prevTV = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.9), new THREE.MeshBasicMaterial({ map: tvTex, toneMapped: false, side: THREE.DoubleSide })); prevTV.visible = false; scan.add(prevTV);
-  function showPrev() { if (!marks.screen) return; const sp = marks.screen; prevTV.material.map = vidTex || tvTex; prevTV.material.needsUpdate = true; prevTV.position.copy(sp.p); prevTV.lookAt(sp.p.x + sp.n.x, sp.p.y, sp.p.z + sp.n.z); prevTV.visible = true; drawTV(); }
+  function showPrev() { if (!marks.screen) return; const sp = marks.screen; prevTV.material.map = vidTex || tvTex; prevTV.material.needsUpdate = true; prevTV.position.copy(sp.p); prevTV.lookAt(sp.p.x + sp.n.x, sp.p.y, sp.p.z + sp.n.z); prevTV.visible = true; drawTV(); if (vidTex) vidEl.play().catch(() => { vidEl.muted = true; vidEl.play().catch(() => {}); }); }
   function addWall(p, n) { n.y = 0; if (n.lengthSq() < 1e-4) n.set(camP.x - p.x, 0, camP.z - p.z); n.normalize(); marks.walls.push({ p, n, w: 3 }); const m = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), new THREE.MeshBasicMaterial({ color: '#3fd0ff', transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false })); m.position.copy(p); m.lookAt(p.x + n.x, p.y, p.z + n.z); markG.add(m); }
   function towardMe(p) { return new THREE.Vector3(camP.x - p.x, 0, camP.z - p.z).normalize(); }
   const tip = t => { ui.querySelector('#rmTip').innerHTML = t; };
