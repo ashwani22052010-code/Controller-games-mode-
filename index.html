@@ -874,7 +874,7 @@ function renderOpts() {
   if (selGame === 'vr') {
     const cur = cfg.vr.vrgame, card = (n, ic, tg) => `<button data-zg="${esc(n)}" class="${n === cur ? 'sel' : ''}"><i>${ic}</i>${esc(n)}<small>${esc(tg)}</small></button>`;
     const VRI = { Cricket: '🏏', 'Neon Studio': '🎵', 'Fruit Slice': '🍉', Tennis: '🎾', 'Table Tennis': '🏓', Badminton: '🏸', Baseball: '⚾', 'Ninja Dojo': '🥷', 'Dhol Beats': '🥁', Boxing: '🥊', Bowling: '🎳', Archery: '🏹', Goalkeeper: '🧤' };
-    zone.innerHTML = `<h4>ROOM MODE (BETA) — apna kamra VR mein</h4><div class="zg"><button data-room><i>🏠</i>Room Mode<small>Kamra scan karo → kamre mein chalo, deewar pe screen, duniya badlo</small></button></div><h4>NAYE GAMES (GAME ZONE)</h4><div class="zg">${ZONE_META.map(m => card(m.name, m.icon, m.tag)).join('')}</div><h4>VR SPORTS</h4><div class="zg">${VR_GAMES.filter(n => !ZINFO[n]).map(n => card(n, VRI[n] || '🎮', 'Haath = bat/racket')).join('')}</div>`;
+    zone.innerHTML = `<h4>ROOM MODE (BETA) — apna kamra VR mein</h4><div class="zg"><button data-room><i>🏠</i>Room Mode<small>Kamra scan karo → kamre mein chalo, deewar pe screen, duniya badlo · <b>v3</b></small></button></div><h4>NAYE GAMES (GAME ZONE)</h4><div class="zg">${ZONE_META.map(m => card(m.name, m.icon, m.tag)).join('')}</div><h4>VR SPORTS</h4><div class="zg">${VR_GAMES.filter(n => !ZINFO[n]).map(n => card(n, VRI[n] || '🎮', 'Haath = bat/racket')).join('')}</div>`;
     zone.querySelector('[data-room]').onclick = () => { SFX.click(); startRoom(); };
     zone.querySelectorAll('[data-zg]').forEach(b => b.onclick = () => { cfg.vr.vrgame = b.dataset.zg; LS.set('cfg', cfg); renderOpts(); broadcast(); SFX.click(); });
     if (ZINFO[cur]) $('#howto').innerHTML = `<b>${esc(cur)}:</b> ${ZINFO[cur].how} <br><small>Display = "Screen" (tablet/TV) ya "VR headset" (phone VR box). Glove, phone, keyboard ya tap — sab chalta hai.</small>`;
@@ -6949,7 +6949,7 @@ let roomVidURL = null, roomVidName = '';
 function startRoom() {
   const pre = document.createElement('div');
   pre.style.cssText = 'position:fixed;inset:0;z-index:99;background:rgba(8,6,20,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;font:600 16px Inter,Arial;color:#fff;text-align:center';
-  pre.innerHTML = `<div style="font-size:22px">🏠 Room Mode</div><div id="rpV" style="color:#cfd8ff">${roomVidURL ? '🎬 ' + roomVidName : 'Screen pe koi video chalani hai? Pehle yahan chuno (AR ke andar file kholne se AR band ho jaata hai).'}</div>
+  pre.innerHTML = `<div style="font-size:22px">🏠 Room Mode <small style="opacity:.6">v3</small></div><div id="rpV" style="color:#cfd8ff">${roomVidURL ? '🎬 ' + roomVidName : 'Screen pe koi video chalani hai? Pehle yahan chuno (AR ke andar file kholne se AR band ho jaata hai).'}</div>
     <button data-p="vid">🎬 Video chuno</button><button data-p="go">▶ Shuru karo</button><button data-p="x">✖ Wapas</button><input type="file" accept="video/*" style="display:none">`;
   pre.querySelectorAll('button').forEach(b => b.style.cssText = 'padding:12px 20px;border:0;border-radius:12px;background:#5b2bd6;color:#fff;font:600 16px Inter,Arial;min-width:220px');
   document.body.appendChild(pre);
